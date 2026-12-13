@@ -1,0 +1,16 @@
+{
+  "name": "PageantRize by TechDIVA",
+  "short_name": "PageantRize",
+  "description": "Train every pageant round and earn your crown by answering like a queen.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#3B1259",
+  "theme_color": "#3B1259",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

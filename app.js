@@ -1,0 +1,348 @@
+/* PageantRize by TechDIVA: core loop (welcome → stage → Final Five → scorecard → crown → card).
+   Everything is stored on the device (localStorage). No account, no server. */
+(function(){
+"use strict";
+
+/* ---------- storage ---------- */
+const KEY = "pageantrize_v1";
+const DEFAULT = { setup:false, name:"", division:"Mrs", finale:"", level:0, sashes:0, crowns:[], answers:0,
+  best:0, streak:0, lastDay:"", todayCount:0, checks:{}, sound:true, history:[] };
+let S = load();
+S.division = "Mrs"; // Mrs-only launch
+function load(){ try{ return Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(KEY)||"{}")); }catch(e){ return Object.assign({}, DEFAULT); } }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const today = () => new Date().toISOString().slice(0,10);
+const LEVELS = ["Hometown Prelims","City Crown","State Stage","National Finals","World Stage"];
+const SHORT  = ["Hometown","City","State","National","World"];
+const DIVISIONS = ["Miss","Mrs","Teen","Elite / Ms"];
+const SASHES_NEEDED = 5;
+const FILLER_RE = /\b(um+|uh+|ah+|er+|hmm+|like|you know|basically|actually|i mean|kind of|sort of)\b/gi;
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2200); }
+function titleFor(level){ const d=S.division.replace(" / Ms",""); return `${d} ${SHORT[level]} Crown`; }
+let audioCtx=null;
+function beep(f=660,ms=160){ if(!S.sound) return; try{ audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)(); const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.frequency.value=f; g.gain.value=.08; o.connect(g); g.connect(audioCtx.destination); o.start(); setTimeout(()=>o.stop(),ms); }catch(e){} }
+function ringBg(pct, fg, bg){ return `conic-gradient(${fg} 0 ${pct}%, ${bg} ${pct}% 100%)`; }
+
+/* ---------- navigation ---------- */
+const TABBED = ["home","me"];
+function show(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active", s.id==="s-"+id));
+  $("tabs").hidden = !TABBED.includes(id);
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===id));
+  const dark = ["welcome","round","crown"].includes(id);
+  document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#3B1259" : (id==="card"?"#EFE6F7":"#FBF8F3"));
+  window.scrollTo(0,0);
+  if(id==="home") renderHome();
+  if(id==="me") renderMe();
+}
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
+  if(b.dataset.tab==="practice") startRound("practice"); else show(b.dataset.tab);
+});
+
+/* ---------- welcome ---------- */
+function renderWelcome(){
+  // Mrs-only for now. Other divisions (DIVISIONS) can be switched back on later.
+  S.division="Mrs";
+  $("wName").value=S.name; $("wDate").value=S.finale;
+}
+$("wBegin").onclick=()=>{ S.name=$("wName").value.trim(); S.finale=$("wDate").value; S.setup=true; save(); show("home"); };
+
+/* ---------- streak ---------- */
+function touchStreak(){
+  const t=today();
+  if(S.lastDay===t){ S.todayCount++; return; }
+  const y=new Date(Date.now()-86400000).toISOString().slice(0,10);
+  S.streak = (S.lastDay===y) ? S.streak+1 : 1;
+  S.lastDay=t; S.todayCount=1;
+}
+function liveStreak(){ const y=new Date(Date.now()-86400000).toISOString().slice(0,10); return (S.lastDay===today()||S.lastDay===y) ? S.streak : 0; }
+
+/* ---------- readiness ---------- */
+const CHECKS = [
+  ["intro","I can deliver my introduction in 10, 30 and 60 seconds"],
+  ["walk","I practised my walk and stance in finale heels this week"],
+  ["looks","My looks for every round are planned"],
+  ["packed","My pageant bags are packed (incl. emergency kit)"]
+];
+function readiness(){
+  const ladder = Math.min(100, Math.round(((S.level*SASHES_NEEDED + S.sashes) + S.crowns.length*2) / (LEVELS.length*SASHES_NEEDED + 10) * 100));
+  const qa = Math.min(100, S.answers*3);
+  const habit = Math.min(100, Math.round(liveStreak()/14*100));
+  const intro = S.checks.intro ? 100 : 0;
+  const presence = S.checks.walk ? 100 : 0;
+  const look = ((S.checks.looks?50:0)+(S.checks.packed?50:0));
+  const areas = [["Crown ladder",ladder,"Win more rounds on the Stage."],["Q&A practice",qa,"Answer a few more questions out loud — aim for 30+."],
+    ["Daily habit",habit,"Practise a little every day to build your streak."],["Introduction",intro,"Prepare 10, 30 and 60-second versions of your introduction."],
+    ["Walk & posture",presence,"Practise your walk and stance in your finale heels."],["Look & logistics",look,"Plan your looks and pack your pageant bags."]];
+  const overall = Math.round(areas.reduce((a,x)=>a+x[1],0)/areas.length);
+  return {areas, overall};
+}
+function levelName(p){ return p>=90?"Crown-ready":p>=65?"Almost there":p>=35?"Building momentum":"Getting started"; }
+function daysToFinale(){ if(!S.finale) return null; return Math.ceil((new Date(S.finale+"T00:00:00")-new Date(today()+"T00:00:00"))/86400000); }
+
+/* ---------- home ---------- */
+function renderHome(){
+  const h=new Date().getHours();
+  $("hHello").textContent = (h<12?"Good morning":h<17?"Good afternoon":"Good evening")+", "+(S.name||"queen");
+  $("hMeta").textContent = `${S.division} division · ${SHORT[S.level]} level`;
+  const st=liveStreak(); $("hStreak").textContent = st ? `${st}-day streak` : "Start a streak";
+  const r=readiness();
+  $("hRing").style.background = ringBg(r.overall,"#6A3093","#EFE6F7"); $("hRingTxt").textContent=r.overall+"%";
+  $("hReadyLvl").textContent = levelName(r.overall);
+  const left = SASHES_NEEDED - S.sashes;
+  $("hReadyNext").textContent = S.level>=LEVELS.length ? "Every crown won — keep your streak going." : left>0 ? `${left} more sash${left===1?"":"es"} to unlock the ${SHORT[S.level]} Final Five` : `Your ${SHORT[S.level]} Final Five is unlocked!`;
+  const finalReady = S.level<LEVELS.length && S.sashes>=SASHES_NEEDED;
+  $("hChLabel").textContent = finalReady ? "The crown is waiting" : "Today’s round";
+  $("hChTitle").textContent = S.level>=LEVELS.length ? "Free practice: one question, out loud" : finalReady ? `${LEVELS[S.level]} · Final Five` : `${LEVELS[S.level]} · earn a sash`;
+  $("hStart").onclick = ()=>startRound(S.level>=LEVELS.length ? "practice" : finalReady ? "final" : "sash");
+  const box=$("hLadder"); box.innerHTML="";
+  for(let i=LEVELS.length-1;i>=0;i--){
+    const d=document.createElement("div");
+    const done = i<S.level, cur = i===S.level;
+    d.className="ladder "+(done?"done":cur?"current":"locked");
+    const left=document.createElement("span"); left.textContent=LEVELS[i];
+    const right=document.createElement("span"); right.style.cssText="font-size:13px;display:flex;align-items:center;gap:6px";
+    if(done){ right.innerHTML=`<svg width="20" height="15" viewBox="0 0 100 72" aria-hidden="true"><polygon points="6,58 6,26 17,42 28,20 39,42 50,10 61,42 72,20 83,42 94,26 94,58" fill="#D4AF37"/></svg>`; right.append("Crowned"); right.style.color="#8A6A10"; right.style.fontWeight="600"; }
+    else if(cur){ right.textContent = S.sashes>=SASHES_NEEDED ? "Final Five open" : `${S.sashes} of ${SASHES_NEEDED} sashes`; right.style.color="#6A3093"; right.style.fontWeight="600"; }
+    else right.textContent="Locked";
+    d.append(left,right); box.appendChild(d);
+  }
+}
+$("hReadyCard").onclick=()=>show("me");
+$("hReadyCard").onkeydown=e=>{ if(e.key==="Enter"||e.key===" ") show("me"); };
+
+/* ---------- round ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let R = null; // current round state
+let timer=null, rec=null, waveTimer=null;
+function pickQuestion(){
+  const qs=window.PR_QUESTIONS; const used=new Set(S.history.slice(-20));
+  const pool=qs.filter(q=>!used.has(q[1])); const list=pool.length?pool:qs;
+  return list[Math.floor(Math.random()*list.length)];
+}
+function startRound(mode){
+  const [cat,q]=pickQuestion();
+  R={mode, cat, q, phase:"ready", t:5, answerSecs:15, transcript:"", interim:"", start:0, secs:0, fillers:0, manual:0, rate:{}};
+  $("rLevel").textContent = mode==="practice" ? "FREE PRACTICE" : mode==="final" ? `${SHORT[Math.min(S.level,4)].toUpperCase()} · FINAL FIVE` : `${SHORT[S.level].toUpperCase()} · SASH ROUND`;
+  $("rCat").textContent = cat; $("rQ").textContent = q;
+  $("rTime").textContent="5"; $("rTimeSub").textContent="to think";
+  $("rRing").style.background = ringBg(0,"#D4AF37","rgba(255,255,255,.12)");
+  $("rPhase").textContent = SR ? "Your words will appear as you speak" : "Answer out loud — the timer keeps you to 15 seconds";
+  $("rCaption").textContent = ""; $("rCaption").style.display = SR ? "" : "none";
+  $("rWave").innerHTML = Array.from({length:15},()=>"<i></i>").join("");
+  $("rMain").textContent = "Start · 5 s to think"; $("rMain").disabled=false;
+  show("round");
+}
+function setRing(frac){ $("rRing").style.background = ringBg(Math.round(frac*100),"#D4AF37","rgba(255,255,255,.12)"); }
+function startListening(){
+  if(!SR) return;
+  try{
+    rec=new SR(); rec.continuous=true; rec.interimResults=true; rec.lang=navigator.language||"en-US";
+    rec.onresult=e=>{ let fin="", inter=""; for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal) fin+=r[0].transcript+" "; else inter+=r[0].transcript; }
+      R.transcript+=fin; R.interim=inter; $("rCaption").textContent = (R.transcript+inter).trim() || "…"; };
+    rec.onerror=ev=>{ if(ev.error==="not-allowed"||ev.error==="service-not-allowed"){ $("rCaption").textContent="Microphone not allowed — just answer out loud, the timer still works."; } };
+    rec.onend=()=>{ if(R && R.phase==="answer"){ try{ rec.start(); }catch(e){} } };
+    rec.start();
+  }catch(e){ rec=null; }
+}
+function stopListening(){ if(rec){ const r=rec; rec=null; try{ r.onend=null; r.stop(); }catch(e){} } }
+function animateWave(on){
+  clearInterval(waveTimer); const bars=[...$("rWave").children];
+  if(!on){ bars.forEach(b=>b.style.height="8px"); return; }
+  waveTimer=setInterval(()=>bars.forEach((b,i)=>{ b.style.height=(8+Math.random()*26)+"px"; b.style.background = i%5===2 ? "#D4AF37" : "#B98AD9"; }),140);
+}
+function runPhase(){
+  clearInterval(timer);
+  if(R.phase==="think"){
+    let t=5; $("rTime").textContent=t; $("rTimeSub").textContent="to think"; $("rPhase").textContent="Organise your thoughts — silence is fine";
+    setRing(0); $("rMain").textContent="Start answering now";
+    timer=setInterval(()=>{ t--; $("rTime").textContent=t; setRing((5-t)/5); if(t<=0){ R.phase="answer"; runPhase(); } },1000);
+  } else if(R.phase==="answer"){
+    beep(880); R.start=Date.now(); $("rTimeSub").textContent="of 15 seconds"; $("rPhase").textContent= SR ? "Answering… speak naturally" : "Answering out loud…";
+    $("rMain").textContent="I’m done — see the judges"; startListening(); animateWave(true);
+    timer=setInterval(()=>{ const s=(Date.now()-R.start)/1000; const shown=Math.floor(s);
+      $("rTime").textContent = `0:${String(Math.min(shown,59)).padStart(2,"0")}`; setRing(Math.min(1,s/15));
+      $("rTime").style.color = s>15 ? "#F4A3A3" : "#fff";
+      if(s>=25) finishRound(); },200);
+  }
+}
+$("rMain").onclick=()=>{
+  if(!R) return;
+  if(R.phase==="ready"){ beep(660); R.phase="think"; runPhase(); }
+  else if(R.phase==="think"){ R.phase="answer"; runPhase(); }
+  else if(R.phase==="answer"){ finishRound(); }
+};
+function finishRound(){
+  if(!R || R.phase!=="answer") return;
+  clearInterval(timer); animateWave(false); beep(520,260);
+  R.secs = Math.max(1, Math.round((Date.now()-R.start)/1000));
+  R.phase="done";
+  const finalText=(R.transcript+" "+(R.interim||"")).trim(); stopListening();
+  R.text=finalText; R.words = finalText ? finalText.split(/\s+/).length : 0;
+  R.fillers = (finalText.match(FILLER_RE)||[]).length;
+  $("rTime").style.color="#fff";
+  openScorecard();
+}
+$("rBack").onclick=()=>{ clearInterval(timer); animateWave(false); stopListening(); R=null; show("home"); };
+
+/* ---------- scorecard ---------- */
+function timingScore(s){ return s<6?2 : s<10?4 : s<=15?5 : s<=20?3 : 1; }
+function paceScore(w){ return (w>=110&&w<=165)?5 : ((w>=95&&w<110)||(w>165&&w<=185))?4 : 3; }
+function fillerScore(n){ return n===0?5 : n===1?4 : n===2?3 : 2; }
+function openScorecard(){
+  $("scTime").textContent = R.secs+" s";
+  $("scTimeL").textContent = R.secs>=10&&R.secs<=15 ? "in the 10–15 s window" : R.secs<10 ? "a little short" : "over 15 s";
+  R.wpm = R.words ? Math.round(R.words/R.secs*60) : 0;
+  $("scPace").textContent = R.wpm || "–";
+  R.manual=0; R.rate={};
+  document.querySelectorAll(".rate").forEach(box=>{
+    box.innerHTML=""; for(let i=1;i<=5;i++){ const b=document.createElement("button"); b.textContent=i; b.setAttribute("aria-label",`${box.dataset.k} ${i} of 5`);
+      b.onclick=()=>{ R.rate[box.dataset.k]=i; [...box.children].forEach((c,j)=>c.classList.toggle("on", j===i-1)); scoreUpdate(); }; box.appendChild(b); }
+  });
+  scoreUpdate(); show("score");
+}
+function fillersNow(){ return Math.max(0, R.fillers + R.manual); }
+$("scFPlus").onclick=()=>{ R.manual++; scoreUpdate(); };
+$("scFMinus").onclick=()=>{ if(fillersNow()>0) R.manual--; scoreUpdate(); };
+function scoreUpdate(){
+  $("scFill").textContent = fillersNow();
+  const parts=[timingScore(R.secs), fillerScore(fillersNow())];
+  if(R.wpm) parts.push(paceScore(R.wpm));
+  const rated = R.rate.answered && R.rate.structure;
+  if(R.rate.answered) parts.push(R.rate.answered);
+  if(R.rate.structure) parts.push(R.rate.structure);
+  const overall = Math.round(parts.reduce((a,b)=>a+b,0)/parts.length*10)/10;
+  R.overall=overall;
+  $("scOverall").textContent = rated ? overall.toFixed(1) : "–";
+  const inWindow = R.secs>=10 && R.secs<=15;
+  let badge="", main="", fix="";
+  // the one fix: weakest measurable or self-rated area
+  const weak = [];
+  if(!inWindow) weak.push([timingScore(R.secs), R.secs<10 ? "Add one reason or a short real example — aim for 10–15 seconds." : "Trim to one point, one reason, one close — finish inside 15 seconds."]);
+  if(fillersNow()>0) weak.push([fillerScore(fillersNow()), "When you need a moment, pause and smile instead of saying “umm”."]);
+  if(R.wpm && (R.wpm<110||R.wpm>165)) weak.push([paceScore(R.wpm), R.wpm>165 ? "Slow down a little and let your sentences breathe." : "Lift your energy — speak with a little more momentum."]);
+  if(R.rate.answered && R.rate.answered<4) weak.push([R.rate.answered, "Answer the exact question first, in your opening sentence."]);
+  if(R.rate.structure && R.rate.structure<4) weak.push([R.rate.structure, "Use Point → Reason → Close, and end on one line that brings it home."]);
+  weak.sort((a,b)=>a[0]-b[0]);
+  fix = weak.length ? weak[0][1] : "Beautiful. Next time, add one personal detail only you could say.";
+  if(!rated){ main="Rate yourself to see your result"; badge=""; }
+  else if(R.mode==="final"){
+    R.win = overall>=4.3 && inWindow;
+    badge = R.win ? "Crown-worthy" : "So close";
+    main = R.win ? "Claim your crown" : "Try the Final Five again";
+  } else if(R.mode==="sash"){
+    R.win = overall>=4.0;
+    badge = R.win ? "Sash earned" : "Keep going";
+    main = R.win ? "Collect your sash" : "Save & try another";
+  } else { R.win=false; badge = overall>=4.3 ? "Crown-worthy" : overall>=4 ? "Strong answer" : "Keep practising"; main="Save & continue"; }
+  $("scBadge").textContent = badge;
+  $("scBadge").style.cssText = badge ? `padding:10px 14px;border-radius:22px;font-size:14px;font-weight:700;${R.win||badge==="Crown-worthy"?"background:rgba(212,175,55,.18);border:1px solid #D4AF37;color:#F1D886":"background:rgba(255,255,255,.12);color:#EFE6F7"}` : "";
+  $("scFix").textContent = fix;
+  $("scMain").textContent = main; $("scMain").disabled = !rated;
+  $("scMain").className = "btn " + (R.win && R.mode==="final" ? "gold" : "primary");
+}
+function commitRound(){
+  S.answers++; S.best=Math.max(S.best, R.overall||0); touchStreak();
+  S.history.push(R.q); if(S.history.length>60) S.history=S.history.slice(-60);
+  let crowned=false;
+  if(R.mode==="sash" && R.win){ S.sashes=Math.min(SASHES_NEEDED, S.sashes+1); }
+  if(R.mode==="final" && R.win){ S.crowns.push({title:titleFor(S.level), level:S.level, q:R.q, date:today()}); crowned=true; S.level=Math.min(LEVELS.length, S.level+1); S.sashes=0; }
+  save(); return crowned;
+}
+$("scMain").onclick=()=>{
+  const crowned=commitRound();
+  if(crowned){ openCrowning(); return; }
+  if(R.mode==="sash" && R.win) toast(`Sash earned · ${S.sashes} of ${SASHES_NEEDED}`);
+  else toast("Saved to your progress");
+  R=null; show("home");
+};
+$("scAgain").onclick=()=>{ if(R && R.rate.answered && R.rate.structure) commitRound(); startRound(R ? R.mode : "practice"); };
+$("scBack").onclick=()=>{ R=null; show("home"); };
+
+/* ---------- coronation ---------- */
+function lastCrown(){ return S.crowns[S.crowns.length-1]; }
+function openCrowning(){
+  const c=lastCrown(); $("cTitle").textContent=c.title;
+  $("cNext").textContent = S.level<LEVELS.length ? `Next: ${LEVELS[S.level]} unlocked` : "Back to the stage";
+  show("crown"); beep(784,180); setTimeout(()=>beep(1046,260),220);
+}
+$("cNext").onclick=()=>{ R=null; show("home"); };
+$("cShare").onclick=()=>openCard(lastCrown());
+
+/* ---------- crown card (canvas image) ---------- */
+let cardBlob=null, cardUrl=null;
+function wrap(ctx, text, maxW){ const words=text.split(" "); const lines=[]; let line=""; for(const w of words){ const t=line?line+" "+w:w; if(ctx.measureText(t).width>maxW && line){ lines.push(line); line=w; } else line=t; } if(line) lines.push(line); return lines; }
+async function drawCard(c){
+  try{ await Promise.all([document.fonts.load('700 120px "Playfair Display"'), document.fonts.load('italic 500 60px "Playfair Display"'), document.fonts.load('600 40px Inter')]); }catch(e){}
+  const W=1080,H=1920, cv=document.createElement("canvas"); cv.width=W; cv.height=H; const x=cv.getContext("2d");
+  const g=x.createRadialGradient(W/2,560,80,W/2,700,1300); g.addColorStop(0,"#6A3093"); g.addColorStop(.5,"#3B1259"); g.addColorStop(1,"#1E0733");
+  x.fillStyle=g; x.fillRect(0,0,W,H);
+  x.textAlign="center"; x.fillStyle="#F1D886"; x.font='700 38px Inter, sans-serif'; x.fillText("O F F I C I A L L Y   C R O W N E D", W/2, 250);
+  // crown
+  x.save(); x.translate(W/2-260, 380); x.scale(5.2,5.2);
+  x.fillStyle="#D4AF37"; x.beginPath(); [[6,58],[6,26],[17,42],[28,20],[39,42],[50,10],[61,42],[72,20],[83,42],[94,26],[94,58]].forEach(([a,b],i)=> i?x.lineTo(a,b):x.moveTo(a,b)); x.closePath(); x.fill();
+  x.fillStyle="#B8912A"; x.fillRect(6,61,88,7);
+  x.fillStyle="#EFE6F7"; [[6,24,4],[28,18,4],[50,8,4.5],[72,18,4],[94,24,4]].forEach(([a,b,r])=>{ x.beginPath(); x.arc(a,b,r,0,Math.PI*2); x.fill(); });
+  x.fillStyle="#7B3FA8"; x.beginPath(); x.arc(50,48,5,0,Math.PI*2); x.fill(); x.restore();
+  x.fillStyle="#E3D8EC"; x.font='600 54px Inter, sans-serif'; x.fillText(S.name||"Queen", W/2, 900);
+  x.fillStyle="#FFFFFF"; x.font='700 112px "Playfair Display", Georgia, serif';
+  wrap(x, c.title, 900).forEach((l,i)=>x.fillText(l, W/2, 1040+i*124));
+  x.fillStyle="#CDBEDD"; x.font='500 40px Inter, sans-serif'; x.fillText(new Date(c.date+"T00:00:00").toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"}), W/2, 1290);
+  x.fillStyle="#F1D886"; x.font='700 32px Inter, sans-serif'; x.fillText("W O N   W I T H   T H E   Q U E S T I O N", W/2, 1450);
+  x.fillStyle="#FFFFFF"; x.font='italic 500 52px "Playfair Display", Georgia, serif';
+  wrap(x, "“"+c.q+"”", 860).slice(0,4).forEach((l,i)=>x.fillText(l, W/2, 1540+i*66));
+  x.fillStyle="#CDBEDD"; x.font='500 36px Inter, sans-serif'; x.fillText("PageantRize by TechDIVA · a practice crown", W/2, 1830);
+  return new Promise(res=>cv.toBlob(b=>res(b),"image/png"));
+}
+async function openCard(c){
+  if(!c) return;
+  show("card"); $("ccImg").removeAttribute("src");
+  cardBlob = await drawCard(c);
+  if(cardUrl) URL.revokeObjectURL(cardUrl);
+  cardUrl = URL.createObjectURL(cardBlob); $("ccImg").src=cardUrl; $("ccSave").href=cardUrl;
+  const file = new File([cardBlob],"pageantrize-crown.png",{type:"image/png"});
+  const canShareFile = navigator.canShare && navigator.canShare({files:[file]});
+  $("ccShare").style.display = (canShareFile || navigator.share) ? "" : "none";
+  $("ccShare").onclick=async()=>{
+    try{
+      if(canShareFile) await navigator.share({files:[file], title:"My PageantRize crown", text:`I was crowned ${c.title} on PageantRize!`});
+      else await navigator.share({title:"My PageantRize crown", text:`I was crowned ${c.title} on PageantRize!`});
+    }catch(e){ /* cancelled */ }
+  };
+}
+$("ccBack").onclick=()=>show("home");
+
+/* ---------- me: readiness + case ---------- */
+function renderMe(){
+  $("mName").textContent = S.name ? `${S.name}’s readiness` : "My readiness";
+  $("mMeta").textContent = `${S.division} division · ${S.answers} answers · best ${S.best?S.best.toFixed(1):"–"}`;
+  const r=readiness();
+  $("mRing").style.background = ringBg(r.overall,"#D4AF37","rgba(255,255,255,.14)"); $("mRingTxt").textContent=r.overall+"%";
+  $("mLvl").textContent = levelName(r.overall);
+  const d=daysToFinale(); $("mCountdown").textContent = d===null ? "Add your finale date in setup" : d>0 ? `${d} days to your finale` : d===0 ? "Finale day — you’ve got this" : "Finale complete";
+  const box=$("mAreas"); box.innerHTML="";
+  r.areas.forEach(([n,p])=>{ const w=document.createElement("div"); w.innerHTML=`<div class="row between" style="font-size:14px;margin-bottom:4px"><span></span><b>${p}%</b></div><div class="bar"><div style="width:${p}%"></div></div>`; w.querySelector("span").textContent=n; box.appendChild(w); });
+  const gap=r.areas.slice().sort((a,b)=>a[1]-b[1])[0];
+  $("mGapL").textContent = "Biggest gap · "+gap[0]; $("mGap").textContent = gap[2];
+  const cb=$("mChecks"); cb.innerHTML="";
+  CHECKS.forEach(([k,label])=>{ const l=document.createElement("label"); l.className="toggle"; l.innerHTML=`<span></span><input type="checkbox">`; l.querySelector("span").textContent=label;
+    const inp=l.querySelector("input"); inp.checked=!!S.checks[k]; inp.onchange=()=>{ S.checks[k]=inp.checked; save(); renderMe(); }; cb.appendChild(l); });
+  const cs=$("mCase"); cs.innerHTML="";
+  const items=[...S.crowns.map(c=>({t:c.title, crown:true, c})), ...Array.from({length:S.sashes},(_,i)=>({t:`${SHORT[Math.min(S.level,4)]} sash ${i+1}`}))];
+  if(!items.length){ cs.innerHTML=`<div class="card" style="grid-column:1/-1;text-align:center;font-size:14px;color:var(--muted)">Win sash rounds on the Stage to fill your case.</div>`; }
+  items.forEach(it=>{ const d=document.createElement(it.crown?"button":"div"); d.className="card"; d.style.cssText="padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font-size:12px;font-weight:600;color:var(--ink)";
+    d.innerHTML = it.crown ? `<svg width="40" height="29" viewBox="0 0 100 72" aria-hidden="true"><polygon points="6,58 6,26 17,42 28,20 39,42 50,10 61,42 72,20 83,42 94,26 94,58" fill="#D4AF37"/></svg><span></span>` : `<div style="width:44px;height:14px;margin:7px 0;background:#6A3093;transform:rotate(-12deg);border-radius:3px"></div><span></span>`;
+    d.querySelector("span").textContent=it.t; if(it.crown){ d.setAttribute("aria-label",`Share ${it.t} card`); d.onclick=()=>openCard(it.c); } cs.appendChild(d); });
+  $("mSound").checked=S.sound;
+}
+$("mSound").onchange=()=>{ S.sound=$("mSound").checked; save(); };
+$("mReset").onclick=()=>{ if(confirm("Reset all progress on this phone? This can’t be undone.")){ const keep={name:S.name,division:S.division,finale:S.finale,setup:true}; S=Object.assign({},DEFAULT,keep); save(); show("home"); toast("Progress reset"); } };
+
+/* ---------- boot ---------- */
+renderWelcome();
+show(S.setup ? "home" : "welcome");
+if("serviceWorker" in navigator && location.protocol!=="file:"){ window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{})); }
+})();
