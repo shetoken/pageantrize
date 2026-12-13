@@ -6,7 +6,7 @@
 /* ---------- storage ---------- */
 const KEY = "pageantrize_v1";
 const DEFAULT = { setup:false, name:"", division:"Mrs", finale:"", level:0, sashes:0, crowns:[], answers:0,
-  best:0, streak:0, lastDay:"", todayCount:0, checks:{}, sound:true, history:[], bank:{}, story:[] };
+  best:0, streak:0, lastDay:"", todayCount:0, checks:{}, sound:true, history:[], bank:{}, story:[], path:null };
 let S = load();
 S.division = "Mrs"; // Mrs-only launch
 function load(){ try{ return Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(KEY)||"{}")); }catch(e){ return Object.assign({}, DEFAULT); } }
@@ -15,8 +15,19 @@ function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} 
 /* ---------- helpers ---------- */
 const $ = id => document.getElementById(id);
 const today = () => new Date().toISOString().slice(0,10);
-const LEVELS = ["Hometown Prelims","City Crown","State Stage","National Finals","World Stage"];
-const SHORT  = ["Hometown","City","State","National","World"];
+// The pageant path is personal: five stages she names herself (her society, school, college, city…).
+const PATH_PRESETS = {
+  "Classic": ["Hometown","City","State","National","World"],
+  "School to world": ["School","College","City","State","National"],
+  "Community": ["Society","Neighborhood","City","State","National"],
+  "Workplace": ["Team","Office","City","State","National"]
+};
+let SHORT = PATH_PRESETS.Classic.slice(), LEVELS = [];
+function applyPath(){
+  const p = Array.isArray(S.path) && S.path.length===5 && S.path.every(x=>String(x||"").trim()) ? S.path : PATH_PRESETS.Classic;
+  SHORT = p.map(x=>String(x).trim());
+  LEVELS = SHORT.map((x,i)=> i===SHORT.length-1 ? `${x} Stage` : `${x} Crown`);
+}
 const DIVISIONS = ["Miss","Mrs","Teen","Elite / Ms"];
 const SASHES_NEEDED = 5;
 const FILLER_RE = /\b(um+|uh+|ah+|er+|hmm+|like|you know|basically|actually|i mean|kind of|sort of)\b/gi;
@@ -48,7 +59,9 @@ function renderWelcome(){
   S.division="Mrs";
   $("wName").value=S.name; $("wDate").value=S.finale;
 }
-$("wBegin").onclick=()=>{ S.name=$("wName").value.trim(); S.finale=$("wDate").value; S.setup=true; save(); show("home"); };
+$("wAge").onchange=()=>{ $("wBegin").disabled = !$("wAge").checked; };
+$("wBegin").onclick=()=>{ if(!$("wAge").checked){ toast("PageantRize is for adults 18+"); return; }
+  S.name=$("wName").value.trim(); S.finale=$("wDate").value; S.adult=true; S.adultAt=today(); S.setup=true; save(); show("home"); };
 
 /* ---------- streak ---------- */
 function touchStreak(){
@@ -480,7 +493,7 @@ function renderMe(){
   items.forEach(it=>{ const d=document.createElement(it.crown?"button":"div"); d.className="card"; d.style.cssText="padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font-size:12px;font-weight:600;color:var(--ink)";
     d.innerHTML = it.crown ? `<svg width="40" height="29" viewBox="0 0 100 72" aria-hidden="true"><polygon points="6,58 6,26 17,42 28,20 39,42 50,10 61,42 72,20 83,42 94,26 94,58" fill="#D4AF37"/></svg><span></span>` : `<div style="width:44px;height:14px;margin:7px 0;background:#6A3093;transform:rotate(-12deg);border-radius:3px"></div><span></span>`;
     d.querySelector("span").textContent=it.t; if(it.crown){ d.setAttribute("aria-label",`Share ${it.t} card`); d.onclick=()=>openCard(it.c); } cs.appendChild(d); });
-  renderStory();
+  renderStory(); renderPath();
   const bk=$("mBank"); bk.innerHTML="";
   const entries=Object.entries(S.bank||{});
   if(!entries.length){ bk.innerHTML=`<div class="muted" style="font-size:14px">Tap “Coach me” after any answer to build and save your best version here.</div>`; }
@@ -521,7 +534,21 @@ $("msSave").onclick=()=>{
 };
 $("mReset").onclick=()=>{ if(confirm("Reset all progress on this phone? This can’t be undone.")){ const keep={name:S.name,division:S.division,finale:S.finale,setup:true}; S=Object.assign({},DEFAULT,keep); save(); show("home"); toast("Progress reset"); } };
 
+/* ---------- my pageant path ---------- */
+function renderPath(){
+  const box=$("mPathPresets"); box.innerHTML="";
+  Object.entries(PATH_PRESETS).forEach(([name,p])=>{ const b=document.createElement("button"); b.className="chip"+(SHORT.join("|")===p.join("|")?" on":""); b.style.cssText="height:38px;font-size:13px;padding:0 12px"; b.textContent=name;
+    b.onclick=()=>{ p.forEach((v,i)=>$("mPath"+i).value=v); }; box.appendChild(b); });
+  SHORT.forEach((v,i)=>{ $("mPath"+i).value=v; });
+}
+$("mPathSave").onclick=()=>{
+  const p=[0,1,2,3,4].map(i=>$("mPath"+i).value.trim().slice(0,24));
+  if(p.some(x=>!x)){ toast("Give every stage a name"); return; }
+  S.path=p; save(); applyPath(); renderMe(); toast(`Your path: ${p[0]} → ${p[4]}`);
+};
+
 /* ---------- boot ---------- */
+applyPath();
 renderWelcome();
 show(S.setup ? "home" : "welcome");
 if("serviceWorker" in navigator && location.protocol!=="file:"){ window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{})); }

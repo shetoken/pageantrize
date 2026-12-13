@@ -116,7 +116,11 @@
     <input type="text" id="wName" placeholder="e.g. Priya" autocomplete="given-name">
     <label class="label" for="wDate">Finale date (optional)</label>
     <input type="date" id="wDate">
-    <button class="btn white" id="wBegin" style="margin-top:6px">Begin my journey</button>
+    <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4;color:#EFE6F7;margin-top:4px">
+      <input type="checkbox" id="wAge" style="width:22px;height:22px;accent-color:#D4AF37;flex-shrink:0;margin-top:1px">
+      <span>I confirm I am 18 or older and agree to the <a href="privacy.html" style="color:#F1D886">privacy policy</a>.</span>
+    </label>
+    <button class="btn white" id="wBegin" style="margin-top:6px" disabled>Begin my journey</button>
     <p class="muted" style="text-align:center;font-size:12px;margin:0">by TechDIVA</p>
   </div>
 </section>
@@ -310,6 +314,17 @@
   <div class="card soft" style="display:flex;flex-direction:column;gap:6px"><span class="label" id="mGapL">Biggest gap</span><span style="font-size:14px;line-height:1.45;color:var(--royal)" id="mGap"></span></div>
   <span class="label">Quick self-check</span>
   <div class="card" style="padding:0 16px" id="mChecks"></div>
+  <span class="label">My pageant path</span>
+  <div class="card" style="display:flex;flex-direction:column;gap:10px">
+    <p class="muted" style="margin:0;font-size:13px">Name your own road to the crown — your society, school, college, city. Your crowns use these names, like “Mrs Pune Crown”.</p>
+    <div class="chips" id="mPathPresets"></div>
+    <label class="muted" style="font-size:12px" for="mPath0">Stage 1 (start)</label><input type="text" id="mPath0" maxlength="24">
+    <label class="muted" style="font-size:12px" for="mPath1">Stage 2</label><input type="text" id="mPath1" maxlength="24">
+    <label class="muted" style="font-size:12px" for="mPath2">Stage 3</label><input type="text" id="mPath2" maxlength="24">
+    <label class="muted" style="font-size:12px" for="mPath3">Stage 4</label><input type="text" id="mPath3" maxlength="24">
+    <label class="muted" style="font-size:12px" for="mPath4">Stage 5 (the big stage)</label><input type="text" id="mPath4" maxlength="24">
+    <button class="btn primary" id="mPathSave" style="height:48px">Save my path</button>
+  </div>
   <span class="label">My story — key moments</span>
   <div class="card" style="display:flex;flex-direction:column;gap:10px">
     <p class="muted" style="margin:0;font-size:13px">Introduce yourself to your coach: the moments that shaped you. When you build an answer, the coach suggests the moment that fits the question best.</p>
