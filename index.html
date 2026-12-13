@@ -400,6 +400,13 @@
     <textarea id="deWhat" rows="4" placeholder="Talk or type — the moments you want to remember" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
     <button class="btn outline" id="deTalk" style="height:44px">Talk it out</button>
   </div>
+  <div class="card" style="display:flex;flex-direction:column;gap:10px">
+    <div class="row between"><span class="label">Photos &amp; videos</span><span class="muted" style="font-size:12px" id="deMediaCount"></span></div>
+    <div id="deMedia" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"></div>
+    <label class="btn outline" style="height:46px;cursor:pointer">+ Add photos or videos<input type="file" id="deFiles" accept="image/*,video/*" multiple style="display:none"></label>
+    <button class="btn gold" id="deReel" style="height:48px;display:none">Make a reel</button>
+    <span class="muted" style="font-size:12px">Kept privately on this phone — never uploaded.</span>
+  </div>
   <div class="card" style="display:flex;flex-direction:column;gap:8px">
     <label class="label" for="deQs">Questions I was asked</label>
     <span class="muted" style="font-size:13px">One per line. Each becomes a one-tap practice round in Coach mode.</span>
@@ -421,6 +428,26 @@
   </div>
 </section>
 
+<!-- REEL MAKER -->
+<section class="screen" id="s-reel">
+  <div class="row"><button class="back" id="rlBack" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="#3B1259" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h1 class="title" style="font-size:24px">Make a reel</h1></div>
+  <p class="muted" style="margin:0" id="rlInfo"></p>
+  <div><span class="label">Style</span><div class="chips" id="rlStyle" style="margin-top:8px"></div></div>
+  <label class="label" for="rlTitle">Title</label>
+  <input type="text" id="rlTitle" maxlength="40">
+  <label class="label" for="rlSub">Line under the title</label>
+  <input type="text" id="rlSub" maxlength="60">
+  <button class="btn primary" id="rlMake">Create my reel</button>
+  <div id="rlProgressBox" style="display:none;flex-direction:column;gap:6px"><div class="bar" style="height:8px"><div id="rlProgress" style="width:0%"></div></div><span class="muted" style="font-size:13px;text-align:center" id="rlStatus">Creating your reel…</span></div>
+  <canvas id="rlCanvas" width="720" height="1280" style="display:none;width:60%;align-self:center;border-radius:16px"></canvas>
+  <video id="rlVideo" playsinline controls loop style="display:none;width:62%;align-self:center;border-radius:16px;box-shadow:0 18px 40px rgba(59,18,89,.35);background:#000"></video>
+  <div id="rlDone" style="display:none;flex-direction:column;gap:10px">
+    <button class="btn gold" id="rlShare">Share to Instagram</button>
+    <a class="btn outline" id="rlSave" download="pageantrize-reel">Save video</a>
+    <p class="muted" style="font-size:12px;text-align:center;margin:0">Tip: in Instagram, choose Reels or Stories, then add music from Instagram’s library.</p>
+  </div>
+</section>
+
 <nav class="tabs" id="tabs" hidden>
   <button data-tab="home" class="on"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M5 18V9l4 3 3-6 3 6 4-3v9" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>Stage</button>
   <button data-tab="practice"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>Practice</button>
@@ -430,9 +457,9 @@
 <div class="toast" id="toast" role="status"></div>
 </div>
 
-<script src="questions.js?v=10"></script>
-<script src="firebase-config.js?v=10"></script>
-<script src="app.js?v=10"></script>
-<script type="module" src="auth.js?v=10"></script>
+<script src="questions.js?v=11"></script>
+<script src="firebase-config.js?v=11"></script>
+<script src="app.js?v=11"></script>
+<script type="module" src="auth.js?v=11"></script>
 </body>
 </html>

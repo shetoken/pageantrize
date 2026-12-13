@@ -546,7 +546,7 @@ $("mReset").onclick=()=>{ if(confirm("Reset all progress on this phone? This can
 /* ---------- pageant diary: a private journal for real pageants ---------- */
 const ENTRY_TYPES=["Rehearsal","Interview","Onstage","Mentor session","Photoshoot","Event day","Reflection"];
 const MOODS=["Nervous","Unsure","Okay","Good","Confident","Like a queen"];
-let dEdit=null, dTalking=false;
+let dEdit=null, dTalking=false, dCurId=null;
 const fmtDate = d => d ? new Date(d+"T00:00:00").toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}) : "";
 function pageantName(id){ const p=(S.pageants||[]).find(x=>x.id===id); return p ? p.name : ""; }
 function renderDiary(){
@@ -578,7 +578,7 @@ function renderDiary(){
     d.querySelector(".label").textContent=[e.type, pageantName(e.pageant)].filter(Boolean).join(" · ")||"Entry";
     d.querySelectorAll(".muted")[0].textContent=fmtDate(e.date);
     d.querySelector("span[style*='line-clamp']").textContent=e.what||e.well||"(no notes)";
-    const qn=(e.qs||[]).length; d.querySelectorAll(".muted")[1].textContent=[e.mood&&("Felt: "+e.mood), qn&&(qn+" real question"+(qn>1?"s":""))].filter(Boolean).join(" · ");
+    const qn=(e.qs||[]).length; d.querySelectorAll(".muted")[1].textContent=[e.mood&&("Felt: "+e.mood), qn&&(qn+" real question"+(qn>1?"s":"")), e.media&&(e.media+" photo"+(e.media>1?"s/videos":"/video"))].filter(Boolean).join(" · ");
     d.onclick=()=>openEntry(e.id); list.appendChild(d);
   });
 }
@@ -590,7 +590,8 @@ $("dFilter").onchange=renderDiary;
 $("dNew").onclick=()=>openEntry(null);
 function chipGroup(boxId, options, value){ const box=$(boxId); box.innerHTML=""; options.forEach(o=>{ const b=document.createElement("button"); b.className="chip"+(o===value?" on":""); b.style.cssText="height:38px;font-size:13px;padding:0 12px"; b.textContent=o; b.onclick=()=>{ box.dataset.value = box.dataset.value===o ? "" : o; [...box.children].forEach(c=>c.classList.toggle("on", c.textContent===box.dataset.value)); }; box.appendChild(b); }); box.dataset.value=value||""; }
 function openEntry(id){
-  const e = id ? S.diary.find(x=>x.id===id) : null; dEdit = e ? e.id : null;
+  const e = id ? S.diary.find(x=>x.id===id) : null; dEdit = e ? e.id : null; dCurId = e ? e.id : "d"+Date.now().toString(36);
+  renderEntryMedia();
   $("deTitle").textContent = e ? "Diary entry" : "New diary entry";
   $("deDate").value = e ? e.date : today();
   const sel=$("dePageant"); sel.innerHTML=`<option value="">— None —</option>`+(S.pageants||[]).map(p=>`<option value="${p.id}"></option>`).join(""); [...sel.options].slice(1).forEach((o,i)=>o.textContent=S.pageants[i].name);
@@ -610,18 +611,19 @@ $("deTalk").onclick=()=>{
   const base=$("deWhat").value.trim(); dTalking=startCoachRec(t=>{ $("deWhat").value=(base?base+" ":"")+t; }, ()=>{ dTalking=false; $("deTalk").textContent="Talk it out"; });
   if(dTalking) $("deTalk").textContent="Stop";
 };
-$("deSave").onclick=()=>{
+$("deSave").onclick=async()=>{
   if(dTalking){ stopCoachRec(); dTalking=false; $("deTalk").textContent="Talk it out"; }
   const entry={ date:$("deDate").value||today(), pageant:$("dePageant").value, type:$("deType").dataset.value||"", mood:$("deMood").dataset.value||"",
     what:$("deWhat").value.trim(), qs:$("deQs").value.split("\n").map(s=>s.trim()).filter(Boolean).slice(0,20), well:$("deWell").value.trim(),
     improve:$("deImprove").value.trim(), feedback:$("deFeedback").value.trim(), grateful:$("deGrateful").value.trim() };
-  if(!entry.what && !entry.qs.length && !entry.well && !entry.improve && !entry.feedback && !entry.grateful){ toast("Write something first"); return; }
+  try{ entry.media=(await MediaDB.byEntry(dCurId)).length; }catch(e){ entry.media=0; }
+  if(!entry.what && !entry.qs.length && !entry.well && !entry.improve && !entry.feedback && !entry.grateful && !entry.media){ toast("Write something or add a photo first"); return; }
   S.diary=S.diary||[];
-  if(dEdit){ Object.assign(S.diary.find(x=>x.id===dEdit), entry); } else { S.diary.push(Object.assign({id:"d"+Date.now().toString(36)}, entry)); touchStreak(); }
+  if(dEdit){ Object.assign(S.diary.find(x=>x.id===dEdit), entry); } else { S.diary.push(Object.assign({id:dCurId}, entry)); touchStreak(); }
   save(); toast(entry.qs.length ? `Saved · ${entry.qs.length} real question${entry.qs.length>1?"s":""} ready to practice` : "Diary entry saved"); dEdit=null; show("diary");
 };
-$("deDelete").onclick=()=>{ if(dEdit && confirm("Delete this diary entry?")){ S.diary=S.diary.filter(x=>x.id!==dEdit); save(); dEdit=null; show("diary"); } };
-$("deBack").onclick=()=>{ if(dTalking){ stopCoachRec(); dTalking=false; } dEdit=null; show("diary"); };
+$("deDelete").onclick=()=>{ if(dEdit && confirm("Delete this diary entry and its photos and videos?")){ const id=dEdit; S.diary=S.diary.filter(x=>x.id!==id); save(); MediaDB.delEntry(id).catch(()=>{}); dEdit=null; show("diary"); } };
+$("deBack").onclick=()=>{ if(dTalking){ stopCoachRec(); dTalking=false; } if(!dEdit && dCurId) MediaDB.delEntry(dCurId).catch(()=>{}); dEdit=null; show("diary"); };
 
 /* ---------- account (Google sign-in, see auth.js) ---------- */
 let authState={state:"off", user:null};
@@ -667,6 +669,152 @@ window.addEventListener("pr-auth", e=>{
   if(active==="login" || needsLogin()) renderLogin();
 });
 
+/* ---------- diary photos & videos: kept privately on the phone (IndexedDB) ---------- */
+const MediaDB = {
+  db:null,
+  open(){ if(this.db) return Promise.resolve(this.db); return new Promise((res,rej)=>{ const r=indexedDB.open("pageantrize-media",1);
+    r.onupgradeneeded=()=>{ const st=r.result.createObjectStore("media",{keyPath:"id"}); st.createIndex("entry","entry"); };
+    r.onsuccess=()=>{ this.db=r.result; res(this.db); }; r.onerror=()=>rej(r.error); }); },
+  async tx(mode, fn){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction("media",mode); const out=fn(t.objectStore("media")); t.oncomplete=()=>res(out&&out.result!==undefined?out.result:out); t.onerror=()=>rej(t.error); }); },
+  put(rec){ return this.tx("readwrite", s=>{ s.put(rec); }); },
+  del(id){ return this.tx("readwrite", s=>{ s.delete(id); }); },
+  byEntry(entry){ return this.tx("readonly", s=>s.index("entry").getAll(entry)).then(r=>(r||[]).sort((a,b)=>a.created-b.created)); },
+  async delEntry(entry){ const list=await this.byEntry(entry); for(const m of list) await this.del(m.id); }
+};
+let mediaUrls=[];
+async function compressPhoto(file){
+  const bmp=await createImageBitmap(file); const max=1440, sc=Math.min(1, max/Math.max(bmp.width,bmp.height));
+  const c=document.createElement("canvas"); c.width=Math.round(bmp.width*sc); c.height=Math.round(bmp.height*sc); c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+  return new Promise(res=>c.toBlob(b=>res({blob:b,w:c.width,h:c.height}),"image/jpeg",0.85));
+}
+function videoDuration(blob){ return new Promise(res=>{ const v=document.createElement("video"); v.preload="metadata"; v.muted=true; const u=URL.createObjectURL(blob);
+  v.onloadedmetadata=()=>{ const d=v.duration; URL.revokeObjectURL(u); res(isFinite(d)?d:0); }; v.onerror=()=>{ URL.revokeObjectURL(u); res(0); }; v.src=u; }); }
+async function renderEntryMedia(){
+  mediaUrls.forEach(u=>URL.revokeObjectURL(u)); mediaUrls=[];
+  const box=$("deMedia"); box.innerHTML="";
+  let list=[]; try{ list=await MediaDB.byEntry(dCurId); }catch(e){}
+  $("deMediaCount").textContent = list.length ? `${list.length} added` : "";
+  $("deReel").style.display = list.length ? "" : "none";
+  list.forEach(m=>{
+    const u=URL.createObjectURL(m.blob); mediaUrls.push(u);
+    const cell=document.createElement("div"); cell.style.cssText="position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#EFE6F7";
+    cell.innerHTML = m.type==="video" ? `<video muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover"></video><span style="position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:2px 6px;border-radius:8px">${Math.round(m.dur||0)}s</span>` : `<img alt="" style="width:100%;height:100%;object-fit:cover">`;
+    cell.firstElementChild.src = u + (m.type==="video" ? "#t=0.1" : "");
+    const x=document.createElement("button"); x.setAttribute("aria-label","Remove"); x.textContent="×"; x.style.cssText="position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:14px;border:none;background:rgba(36,26,46,.7);color:#fff;font-size:18px;line-height:1";
+    x.onclick=async()=>{ await MediaDB.del(m.id); renderEntryMedia(); };
+    cell.appendChild(x); box.appendChild(cell);
+  });
+}
+$("deFiles").onchange=async()=>{
+  const files=[...$("deFiles").files]; $("deFiles").value="";
+  let existing=[]; try{ existing=await MediaDB.byEntry(dCurId); }catch(e){}
+  let added=0, skipped=0;
+  for(const f of files){
+    if(existing.length+added>=12){ skipped++; continue; }
+    try{
+      if(f.type.startsWith("image/")){ const p=await compressPhoto(f); await MediaDB.put({id:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), entry:dCurId, type:"photo", blob:p.blob, w:p.w, h:p.h, created:Date.now()}); added++; }
+      else if(f.type.startsWith("video/")){ if(f.size>150*1024*1024){ skipped++; continue; } const d=await videoDuration(f); await MediaDB.put({id:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), entry:dCurId, type:"video", blob:f, dur:d, created:Date.now()}); added++; }
+    }catch(e){ skipped++; }
+  }
+  if(skipped) toast(`Added ${added}. ${skipped} skipped (max 12 per entry, videos under 150 MB).`); else if(added) toast(`Added ${added}`);
+  renderEntryMedia();
+};
+
+/* ---------- reel maker: animated vertical video from an entry's photos & clips ---------- */
+const REEL_STYLES = {
+  "Royal":  {bg:"#3B1259", bg2:"#1E0733", accent:"#D4AF37", text:"#FFFFFF", soft:"#E3D8EC"},
+  "Glam":   {bg:"#141018", bg2:"#000000", accent:"#E3C76A", text:"#FFFFFF", soft:"#D8CFC0"},
+  "Blush":  {bg:"#EFE6F7", bg2:"#D9C6EA", accent:"#6A3093", text:"#3B1259", soft:"#5A4670"}
+};
+let reelCtx=null, reelUrl=null;
+function openReel(entryId){
+  const e=(S.diary||[]).find(x=>x.id===entryId)||{};
+  reelCtx={entryId, style:"Royal"};
+  const pg=pageantName(e.pageant||$("dePageant").value);
+  $("rlTitle").value = pg || S.name || "My pageant journey";
+  $("rlSub").value = [e.type||$("deType").dataset.value, fmtDate(e.date||$("deDate").value)].filter(Boolean).join(" · ");
+  $("rlInfo").textContent = "Your photos and clips become a vertical reel with a royal title card. Made on your phone — nothing is uploaded.";
+  const box=$("rlStyle"); box.innerHTML=""; Object.keys(REEL_STYLES).forEach(k=>{ const b=document.createElement("button"); b.className="chip"+(k===reelCtx.style?" on":""); b.textContent=k; b.onclick=()=>{ reelCtx.style=k; [...box.children].forEach(c=>c.classList.toggle("on",c.textContent===k)); }; box.appendChild(b); });
+  ["rlProgressBox","rlDone"].forEach(id=>$(id).style.display="none"); $("rlVideo").style.display="none"; $("rlCanvas").style.display="none"; $("rlMake").disabled=false; $("rlMake").textContent="Create my reel";
+  show("reel");
+}
+$("deReel").onclick=()=>openReel(dCurId);
+$("rlBack").onclick=()=>{ const v=$("rlVideo"); v.pause(); if(reelCtx && reelCtx.entryId && S.diary.find(x=>x.id===reelCtx.entryId)) openEntry(reelCtx.entryId); else show("entry"); };
+function pickMime(){ const c=["video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm"]; for(const m of c){ if(window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m; } return ""; }
+function drawCrown(x, cx, cy, size, color){ const s=size/100; x.save(); x.translate(cx-50*s, cy-36*s); x.scale(s,s); x.fillStyle=color; x.beginPath(); [[6,58],[6,26],[17,42],[28,20],[39,42],[50,10],[61,42],[72,20],[83,42],[94,26],[94,58]].forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b)); x.closePath(); x.fill(); x.fillRect(6,61,88,7); x.restore(); }
+function coverDraw(x, src, sw, sh, W, H, zoom){ const sc=Math.max(W/sw, H/sh)*zoom; const dw=sw*sc, dh=sh*sc; x.drawImage(src, (W-dw)/2, (H-dh)/2, dw, dh); }
+$("rlMake").onclick=async()=>{
+  const mime=pickMime();
+  if(!mime || !HTMLCanvasElement.prototype.captureStream){ toast("This browser can’t create videos — try Safari on iPhone or Chrome"); return; }
+  let media=[]; try{ media=await MediaDB.byEntry(reelCtx.entryId); }catch(e){}
+  if(!media.length){ toast("Add photos or videos first"); return; }
+  $("rlMake").disabled=true; $("rlMake").textContent="Creating…"; $("rlProgressBox").style.display="flex"; $("rlDone").style.display="none"; $("rlVideo").style.display="none";
+  try{ await Promise.all([document.fonts.load('700 80px "Playfair Display"'), document.fonts.load('italic 500 40px "Playfair Display"'), document.fonts.load('600 30px Inter')]); }catch(e){}
+  const st=REEL_STYLES[reelCtx.style], W=720, H=1280, cv=$("rlCanvas"), x=cv.getContext("2d");
+  cv.style.display="block";
+  // build the timeline
+  const segs=[{type:"intro",dur:2.4}];
+  for(const m of media){
+    if(m.type==="photo"){ const img=await createImageBitmap(m.blob); segs.push({type:"photo", img, dur:2.6}); }
+    else { const v=document.createElement("video"); v.muted=true; v.playsInline=true; v.preload="auto"; v.src=URL.createObjectURL(m.blob);
+      await new Promise(r=>{ v.oncanplay=r; v.onerror=r; setTimeout(r,4000); }); segs.push({type:"video", vid:v, dur:Math.max(1.5, Math.min(5, m.dur||4))}); }
+  }
+  segs.push({type:"outro",dur:2.4});
+  const total=segs.reduce((a,s)=>a+s.dur,0);
+  const title=$("rlTitle").value.trim(), sub=$("rlSub").value.trim();
+  const stream=cv.captureStream(30); const chunks=[];
+  const rec=new MediaRecorder(stream,{mimeType:mime, videoBitsPerSecond:4_000_000});
+  rec.ondataavailable=e=>{ if(e.data && e.data.size) chunks.push(e.data); };
+  const done=new Promise(r=>rec.onstop=r);
+  const textBlock=(lines, y, font, color)=>{ x.font=font; x.fillStyle=color; x.textAlign="center"; lines.forEach((l,i)=>x.fillText(l, W/2, y+i*parseInt(font.match(/(\d+)px/)[1])*1.2)); };
+  let segIdx=-1, segStart=0; const t0=performance.now();
+  rec.start(250);
+  await new Promise(resolve=>{
+    function frame(){
+      const t=(performance.now()-t0)/1000;
+      if(t>=total){ resolve(); return; }
+      let acc=0, i=0; while(i<segs.length && acc+segs[i].dur<=t){ acc+=segs[i].dur; i++; }
+      const s=segs[Math.min(i,segs.length-1)], lt=t-acc;
+      if(i!==segIdx){ segIdx=i; segStart=acc; if(s.type==="video"){ try{ s.vid.currentTime=0; s.vid.play(); }catch(e){} } }
+      const fade=Math.min(1, lt/0.35, (s.dur-lt)/0.35);
+      // background
+      const g=x.createLinearGradient(0,0,0,H); g.addColorStop(0,st.bg); g.addColorStop(1,st.bg2); x.globalAlpha=1; x.fillStyle=g; x.fillRect(0,0,W,H);
+      x.globalAlpha=Math.max(0,fade);
+      if(s.type==="intro" || s.type==="outro"){
+        const p=Math.min(1, lt/0.8), ease=1-Math.pow(1-p,3);
+        drawCrown(x, W/2, 470 - (1-ease)*60, 230*(0.8+0.2*ease), st.accent);
+        if(s.type==="intro"){ x.font='700 64px "Playfair Display", Georgia, serif'; const lines=wrap(x, title, 620).slice(0,3); textBlock(lines, 680, '700 64px "Playfair Display", Georgia, serif', st.text); if(sub) textBlock([sub], 700+lines.length*77, '500 32px Inter, sans-serif', st.soft); }
+        else { textBlock(["Rise to the crown."], 680, 'italic 500 52px "Playfair Display", Georgia, serif', st.text); textBlock(["PageantRize by TechDIVA"], 770, '600 30px Inter, sans-serif', st.soft); textBlock(["pageantrize.com"], 815, '600 28px Inter, sans-serif', st.accent); }
+      } else {
+        const zoom=1+0.12*(lt/s.dur);
+        if(s.type==="photo") coverDraw(x, s.img, s.img.width, s.img.height, W, H, zoom);
+        else if(s.vid.videoWidth) coverDraw(x, s.vid, s.vid.videoWidth, s.vid.videoHeight, W, H, 1.02);
+        const sh=x.createLinearGradient(0,H*0.62,0,H); sh.addColorStop(0,"rgba(0,0,0,0)"); sh.addColorStop(1,"rgba(0,0,0,.65)"); x.fillStyle=sh; x.fillRect(0,H*0.62,W,H*0.38);
+        drawCrown(x, W/2, H-150, 64, "#D4AF37");
+        textBlock([title], H-80, '700 34px "Playfair Display", Georgia, serif', "#FFFFFF");
+      }
+      x.globalAlpha=1;
+      $("rlProgress").style.width=Math.round(t/total*100)+"%"; $("rlStatus").textContent=`Creating your reel… ${Math.round(t/total*100)}%`;
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  });
+  rec.stop(); await done;
+  segs.forEach(s=>{ if(s.vid){ s.vid.pause(); URL.revokeObjectURL(s.vid.src); } });
+  const type=mime.split(";")[0], ext=type.includes("mp4")?"mp4":"webm";
+  const blob=new Blob(chunks,{type});
+  if(reelUrl) URL.revokeObjectURL(reelUrl); reelUrl=URL.createObjectURL(blob);
+  cv.style.display="none"; $("rlProgressBox").style.display="none";
+  const v=$("rlVideo"); v.src=reelUrl; v.style.display="block"; v.play().catch(()=>{});
+  $("rlSave").href=reelUrl; $("rlSave").setAttribute("download",`pageantrize-reel.${ext}`);
+  const file=new File([blob],`pageantrize-reel.${ext}`,{type});
+  const canShare=navigator.canShare && navigator.canShare({files:[file]});
+  $("rlShare").style.display = canShare ? "" : "none";
+  $("rlShare").onclick=async()=>{ try{ await navigator.share({files:[file], title, text:`${title} 👑 #PageantRize`}); }catch(e){} };
+  $("rlDone").style.display="flex"; $("rlMake").disabled=false; $("rlMake").textContent="Create again";
+  toast(`Your ${Math.round(total)}-second reel is ready`);
+};
+
 /* ---------- my pageant path ---------- */
 function renderPath(){
   const box=$("mPathPresets"); box.innerHTML="";
@@ -687,7 +835,7 @@ if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
 /* ---------- updates: always pick up the newest version ---------- */
-const APP_VERSION = 10;
+const APP_VERSION = 11;
 let swReg = null;
 if("serviceWorker" in navigator && location.protocol!=="file:"){
   window.addEventListener("load",()=>{
