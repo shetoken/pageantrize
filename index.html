@@ -189,7 +189,84 @@
   <div class="card soft" style="display:flex;flex-direction:column;gap:6px"><span class="label" id="scFixL">One fix for next time</span><span style="font-size:14px;line-height:1.45;color:var(--royal)" id="scFix"></span></div>
   <div style="margin-top:auto;display:flex;flex-direction:column;gap:10px">
     <button class="btn primary" id="scMain" disabled>Rate yourself to see your result</button>
+    <button class="btn gold" id="scCoach">Coach me on this answer</button>
     <button class="btn outline" id="scAgain">Try another question</button>
+  </div>
+</section>
+
+<!-- COACH MODE: think it through → shape it → say it → try again -->
+<section class="screen" id="s-coach">
+  <div class="row between">
+    <button class="back" id="coBack" aria-label="Leave coaching"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="#3B1259" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div style="display:flex;gap:6px" id="coDots" aria-hidden="true"></div>
+    <span style="width:44px"></span>
+  </div>
+  <div class="card soft" style="display:flex;flex-direction:column;gap:4px"><span class="label">Your question</span><b class="serif" id="coQ" style="font-size:19px;line-height:1.3;color:var(--royal)"></b></div>
+
+  <!-- step 1: think it through -->
+  <div id="coStep1" style="display:flex;flex-direction:column;gap:12px">
+    <h1 class="title" style="font-size:24px">1 · Think it through</h1>
+    <p class="muted" style="margin:0">No timer pressure. Talk (or type) freely for up to a minute — everything you feel about this question. We’ll shape it together next.</p>
+    <div class="card" style="display:flex;flex-direction:column;gap:6px">
+      <span class="label">Prompts to talk through</span>
+      <span style="font-size:14px;line-height:1.6" id="coPrompts"></span>
+    </div>
+    <textarea id="coBrain" rows="6" placeholder="Say it or type it here…" style="width:100%;border-radius:14px;border:1px solid var(--line);padding:14px;font:500 16px Inter,sans-serif;color:var(--ink);resize:vertical"></textarea>
+    <div class="row" style="gap:10px">
+      <button class="btn outline" id="coTalk" style="flex:1">Talk it out</button>
+      <button class="btn primary" id="coToShape" style="flex:1">Shape my answer</button>
+    </div>
+  </div>
+
+  <!-- step 2: shape it -->
+  <div id="coStep2" style="display:none;flex-direction:column;gap:12px">
+    <h1 class="title" style="font-size:24px">2 · Shape it: Point → Reason → Close</h1>
+    <p class="muted" style="margin:0">One clear opinion, one reason or real moment from your life, one line that brings it home. Aim for 25–40 words.</p>
+    <div class="card" style="display:flex;flex-direction:column;gap:8px">
+      <label class="label" for="coPoint">Point — your answer in one sentence</label>
+      <div class="chips" data-for="coPoint"></div>
+      <textarea id="coPoint" rows="2" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
+    </div>
+    <div class="card" style="display:flex;flex-direction:column;gap:8px">
+      <label class="label" for="coReason">Reason — why, or a moment that proves it</label>
+      <div id="coMoments" style="display:flex;flex-direction:column;gap:6px"></div>
+      <div class="chips" data-for="coReason"></div>
+      <textarea id="coReason" rows="3" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
+    </div>
+    <div class="card" style="display:flex;flex-direction:column;gap:8px">
+      <label class="label" for="coClose">Close — one line that brings it home</label>
+      <div class="chips" data-for="coClose"></div>
+      <textarea id="coClose" rows="2" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
+    </div>
+    <div class="card royal" style="display:flex;flex-direction:column;gap:6px">
+      <div class="row between"><span class="label" style="color:#F1D886">Your answer</span><span id="coCount" style="font-size:13px;color:#CDBEDD"></span></div>
+      <span id="coDraft" class="serif" style="font-size:17px;line-height:1.45"></span>
+      <span id="coDraftTip" style="font-size:13px;color:#F1D886"></span>
+    </div>
+    <button class="btn primary" id="coToSay">Now say it out loud</button>
+  </div>
+
+  <!-- step 3: say it -->
+  <div id="coStep3" style="display:none;flex-direction:column;gap:12px">
+    <h1 class="title" style="font-size:24px">3 · Say it like a queen</h1>
+    <p class="muted" style="margin:0" id="coSayHint">Glance at your plan, then put the phone down and say it naturally — no reading. 10–15 seconds.</p>
+    <div class="card" style="display:flex;flex-direction:column;gap:4px"><span class="label">Your plan</span><span id="coPlan" style="font-size:14px;line-height:1.5"></span></div>
+    <div class="card royal" style="display:flex;flex-direction:column;align-items:center;gap:8px">
+      <span id="coTime" style="font-size:44px;font-weight:700">0:00</span>
+      <span id="coLive" style="font-size:14px;line-height:1.5;font-style:italic;color:#EFE6F7;text-align:center;min-height:42px"></span>
+    </div>
+    <button class="btn primary" id="coRec">Start · say it now</button>
+    <div id="coResult" style="display:none;flex-direction:column;gap:12px">
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+        <div class="stat"><b id="coRTime">–</b><span>seconds</span></div>
+        <div class="stat"><b id="coRFill">0</b><span>fillers</span></div>
+        <div class="stat"><b id="coRScore">–</b><span>score</span></div>
+      </div>
+      <div class="card soft" style="display:flex;flex-direction:column;gap:8px"><span class="label">Coach says</span><div id="coTips" style="display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.45;color:var(--royal)"></div></div>
+      <div class="card" id="coHistory" style="display:flex;flex-direction:column;gap:6px"></div>
+      <div class="row" style="gap:10px"><button class="btn outline" id="coRefine" style="flex:1">Refine words</button><button class="btn primary" id="coAgain" style="flex:1">Try again</button></div>
+      <button class="btn gold" id="coSave">Save as my best answer</button>
+    </div>
   </div>
 </section>
 
@@ -233,6 +310,23 @@
   <div class="card soft" style="display:flex;flex-direction:column;gap:6px"><span class="label" id="mGapL">Biggest gap</span><span style="font-size:14px;line-height:1.45;color:var(--royal)" id="mGap"></span></div>
   <span class="label">Quick self-check</span>
   <div class="card" style="padding:0 16px" id="mChecks"></div>
+  <span class="label">My story — key moments</span>
+  <div class="card" style="display:flex;flex-direction:column;gap:10px">
+    <p class="muted" style="margin:0;font-size:13px">Introduce yourself to your coach: the moments that shaped you. When you build an answer, the coach suggests the moment that fits the question best.</p>
+    <div id="mStory" style="display:flex;flex-direction:column;gap:8px"></div>
+    <details id="mStoryAdd">
+      <summary style="cursor:pointer;font-weight:700;color:var(--amethyst);font-size:15px">+ Add a moment</summary>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+        <div class="chips" id="mStoryIdeas"></div>
+        <input type="text" id="msTitle" placeholder="Title, e.g. Moving to a new country">
+        <textarea id="msText" rows="3" placeholder="What happened? (talk or type)" style="width:100%;border-radius:14px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
+        <textarea id="msLesson" rows="2" placeholder="What did it teach you?" style="width:100%;border-radius:14px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
+        <div class="row" style="gap:10px"><button class="btn outline" id="msTalk" style="flex:1;height:48px">Talk it out</button><button class="btn primary" id="msSave" style="flex:1;height:48px">Save moment</button></div>
+      </div>
+    </details>
+  </div>
+  <span class="label">My best answers</span>
+  <div class="card" id="mBank" style="padding:8px 16px"></div>
   <span class="label">My crown case</span>
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px" id="mCase"></div>
   <div class="card" style="padding:0 16px">

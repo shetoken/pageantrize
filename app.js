@@ -6,7 +6,7 @@
 /* ---------- storage ---------- */
 const KEY = "pageantrize_v1";
 const DEFAULT = { setup:false, name:"", division:"Mrs", finale:"", level:0, sashes:0, crowns:[], answers:0,
-  best:0, streak:0, lastDay:"", todayCount:0, checks:{}, sound:true, history:[] };
+  best:0, streak:0, lastDay:"", todayCount:0, checks:{}, sound:true, history:[], bank:{}, story:[] };
 let S = load();
 S.division = "Mrs"; // Mrs-only launch
 function load(){ try{ return Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(KEY)||"{}")); }catch(e){ return Object.assign({}, DEFAULT); } }
@@ -69,7 +69,7 @@ const CHECKS = [
 ];
 function readiness(){
   const ladder = Math.min(100, Math.round(((S.level*SASHES_NEEDED + S.sashes) + S.crowns.length*2) / (LEVELS.length*SASHES_NEEDED + 10) * 100));
-  const qa = Math.min(100, S.answers*3);
+  const qa = Math.min(100, S.answers*3 + Object.keys(S.bank||{}).length*10);
   const habit = Math.min(100, Math.round(liveStreak()/14*100));
   const intro = S.checks.intro ? 100 : 0;
   const presence = S.checks.walk ? 100 : 0;
@@ -192,6 +192,8 @@ $("rBack").onclick=()=>{ clearInterval(timer); animateWave(false); stopListening
 function timingScore(s){ return s<6?2 : s<10?4 : s<=15?5 : s<=20?3 : 1; }
 function paceScore(w){ return (w>=110&&w<=165)?5 : ((w>=95&&w<110)||(w>165&&w<=185))?4 : 3; }
 function fillerScore(n){ return n===0?5 : n===1?4 : n===2?3 : 2; }
+// A very short or very long answer can't score high, however good the words are.
+function capForTiming(score, secs){ if(secs<6) return Math.min(score,3.0); if(secs<8) return Math.min(score,3.8); if(secs>25) return Math.min(score,3.0); if(secs>20) return Math.min(score,3.6); return score; }
 function openScorecard(){
   $("scTime").textContent = R.secs+" s";
   $("scTimeL").textContent = R.secs>=10&&R.secs<=15 ? "in the 10–15 s window" : R.secs<10 ? "a little short" : "over 15 s";
@@ -214,7 +216,7 @@ function scoreUpdate(){
   const rated = R.rate.answered && R.rate.structure;
   if(R.rate.answered) parts.push(R.rate.answered);
   if(R.rate.structure) parts.push(R.rate.structure);
-  const overall = Math.round(parts.reduce((a,b)=>a+b,0)/parts.length*10)/10;
+  const overall = capForTiming(Math.round(parts.reduce((a,b)=>a+b,0)/parts.length*10)/10, R.secs);
   R.overall=overall;
   $("scOverall").textContent = rated ? overall.toFixed(1) : "–";
   const inWindow = R.secs>=10 && R.secs<=15;
@@ -261,6 +263,148 @@ $("scMain").onclick=()=>{
 };
 $("scAgain").onclick=()=>{ if(R && R.rate.answered && R.rate.structure) commitRound(); startRound(R ? R.mode : "practice"); };
 $("scBack").onclick=()=>{ R=null; show("home"); };
+
+/* ---------- coach mode: think → shape → say → try again ---------- */
+const STOP=new Set("the a an and or but of to in on for with is are was were be been it its this that these those what why how do does did you your yours would could should will can if as at by from about into than then so very have has had me my mine we our they their them who which there here one ever just really also more most much many some such only being because when where while".split(" "));
+const PROMPTS=["What do you honestly believe?","Why does it matter to you?","When have you lived this — a moment, a person, a story?","What should the judges remember about you?"];
+const STARTERS={coPoint:["I believe…","For me, …","Honestly, …"],coReason:["Because…","When I…","For example, …","My mother taught me…"],coClose:["That’s why…","And that’s what I’d bring as Mrs…","So for me, …"]};
+const REASON_RE=/\b(because|since|when i|when my|for example|for instance|i remember|i learned|taught me|that's why|which is why|so that|my (mother|mom|father|dad|husband|daughter|son|children|kids|family|grandmother))\b/i;
+const CLOSE_RE=/\b(that's why|that is why|so for me|and that's|and that is|this is why|i would|i will|as mrs|the title|the crown|i hope|i promise)\b/i;
+let C=null, coRecog=null, coTimer=null;
+const wc = t => (String(t||"").trim().match(/\S+/g)||[]).length;
+const contentWords = t => new Set((String(t||"").toLowerCase().match(/[a-z']+/g)||[]).filter(w=>w.length>3 && !STOP.has(w)));
+const sentences = t => String(t||"").replace(/\s+/g," ").trim().split(/(?<=[.!?])\s+/).filter(Boolean);
+function overlap(a,b){ const A=contentWords(a), B=contentWords(b); if(!A.size||!B.size) return 0; let n=0; A.forEach(w=>{ if(B.has(w)) n++; }); return n/Math.min(A.size,B.size); }
+function coDraft(){ return [$("coPoint").value,$("coReason").value,$("coClose").value].map(s=>s.trim()).filter(Boolean).join(" "); }
+
+function openCoach(q, cat, firstText){
+  C={q,cat,attempts:[],step:1};
+  const saved=S.bank[q];
+  $("coQ").textContent=q;
+  $("coBrain").value = firstText || "";
+  $("coPoint").value = saved ? saved.point : ""; $("coReason").value = saved ? saved.reason : ""; $("coClose").value = saved ? saved.close : "";
+  $("coPrompts").innerHTML = PROMPTS.map(p=>"• "+p).join("<br>");
+  $("coTalk").style.display = SR ? "" : "none";
+  Object.keys(STARTERS).forEach(id=>{ const box=document.querySelector(`.chips[data-for="${id}"]`); box.innerHTML="";
+    STARTERS[id].forEach(s=>{ const b=document.createElement("button"); b.className="chip"; b.style.cssText="height:36px;font-size:13px;padding:0 12px"; b.textContent=s;
+      b.onclick=()=>{ const ta=$(id); const st=s.replace("…","").trim(); ta.value = ta.value.trim() ? ta.value : st+" "; ta.focus(); coUpdateDraft(); }; box.appendChild(b); }); });
+  coStep(saved ? 2 : 1); show("coach");
+}
+function renderMoments(){
+  const box=$("coMoments"); box.innerHTML="";
+  const story=S.story||[];
+  if(!story.length){ box.innerHTML=`<span class="muted" style="font-size:13px">Tip: add your key life moments under Me → My story, and the coach will suggest one here.</span>`; return; }
+  const ranked=story.map(m=>({m, s:overlap(C.q+" "+$("coBrain").value, m.title+" "+m.text+" "+m.lesson)})).sort((a,b)=>b.s-a.s).slice(0,3);
+  const head=document.createElement("span"); head.className="muted"; head.style.fontSize="13px"; head.textContent= ranked[0].s>0 ? "From your story — this fits:" : "Use a moment from your story:"; box.appendChild(head);
+  ranked.forEach(({m,s},i)=>{ const b=document.createElement("button"); b.className="chip"+(i===0&&s>0?" on":""); b.style.cssText="height:auto;min-height:40px;padding:8px 12px;text-align:left;font-size:13px;line-height:1.35"; b.textContent=m.title;
+    b.onclick=()=>{ const first=sentences(m.text)[0]||m.text; $("coReason").value = (first + (m.lesson ? " It taught me "+m.lesson.replace(/^(it )?taught me\s*/i,"").replace(/\.$/,"")+"." : "")).trim(); coUpdateDraft(); }; box.appendChild(b); });
+}
+function coStep(n){
+  C.step=n; [1,2,3].forEach(i=>$("coStep"+i).style.display = i===n ? "flex" : "none");
+  $("coDots").innerHTML=[1,2,3].map(i=>`<div style="width:22px;height:6px;border-radius:3px;background:${i<=n?"#6A3093":"#E3D8EC"}"></div>`).join("");
+  if(n===2){ coUpdateDraft(); renderMoments(); }
+  if(n===3){ $("coPlan").innerHTML=""; [["Point",$("coPoint").value],["Reason",$("coReason").value],["Close",$("coClose").value]].forEach(([k,v])=>{ if(v.trim()){ const d=document.createElement("div"); d.innerHTML="<b></b> "; d.querySelector("b").textContent=k+":"; d.append(v.trim()); $("coPlan").appendChild(d); } });
+    $("coResult").style.display = C.attempts.length ? "flex" : "none"; $("coRec").textContent = C.attempts.length ? "Try again · say it now" : "Start · say it now"; $("coTime").textContent="0:00"; $("coLive").textContent=""; }
+  window.scrollTo(0,0);
+}
+// step 1 → talk it out
+$("coTalk").onclick=()=>{
+  if(coRecog){ stopCoachRec(); $("coTalk").textContent="Talk it out"; return; }
+  const base=$("coBrain").value.trim();
+  startCoachRec(t=>{ $("coBrain").value=(base?base+" ":"")+t; }, ()=>{ $("coTalk").textContent="Talk it out"; });
+  $("coTalk").textContent="Stop"; setTimeout(()=>{ if(coRecog && C && C.step===1){ stopCoachRec(); $("coTalk").textContent="Talk it out"; } },60000);
+};
+function startCoachRec(onText, onEnd){
+  if(!SR) return false; let acc="";
+  try{ coRecog=new SR(); coRecog.continuous=true; coRecog.interimResults=true; coRecog.lang=navigator.language||"en-US";
+    coRecog.onresult=e=>{ let inter=""; for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal) acc+=r[0].transcript+" "; else inter+=r[0].transcript; } onText((acc+inter).trim()); };
+    coRecog.onerror=ev=>{ if(ev.error==="not-allowed"||ev.error==="service-not-allowed") toast("Microphone not allowed — you can type instead"); };
+    coRecog.onend=()=>{ if(coRecog){ try{ coRecog.start(); }catch(e){ coRecog=null; onEnd&&onEnd(); } } };
+    coRecog.start(); return true; }catch(e){ coRecog=null; return false; }
+}
+function stopCoachRec(){ if(coRecog){ const r=coRecog; coRecog=null; try{ r.onend=null; r.stop(); }catch(e){} } }
+// step 1 → 2: draft Point/Reason/Close from what she said
+$("coToShape").onclick=()=>{
+  stopCoachRec(); $("coTalk").textContent="Talk it out";
+  const ss=sentences($("coBrain").value);
+  if(!$("coPoint").value.trim() && ss.length) $("coPoint").value=ss[0];
+  if(!$("coReason").value.trim() && ss.length>1){ const r=ss.slice(1).find(s=>REASON_RE.test(s)) || ss[1]; $("coReason").value=r; }
+  if(!$("coClose").value.trim() && ss.length>2){ const last=ss[ss.length-1]; if(last!==$("coReason").value) $("coClose").value=last; }
+  coStep(2);
+};
+["coPoint","coReason","coClose"].forEach(id=>$(id).addEventListener("input",()=>coUpdateDraft()));
+function coUpdateDraft(){
+  const d=coDraft(), n=wc(d), secs=Math.round(n/2.5);
+  $("coDraft").textContent = d || "Your answer will appear here as you write.";
+  $("coCount").textContent = n ? `${n} words · about ${secs} s` : "";
+  let tip="";
+  if(!$("coPoint").value.trim()) tip="Start with your Point: your answer in one sentence.";
+  else if(!$("coReason").value.trim()) tip="Add a Reason — a real moment from your life is strongest.";
+  else if(!$("coClose").value.trim()) tip="Add a Close: one line that brings it home.";
+  else if(n<20) tip="A little short — add one specific detail.";
+  else if(n>42) tip="Too long for 15 seconds — keep one reason and trim the rest.";
+  else if(overlap(C.q,$("coPoint").value)===0) tip="Echo a word from the question in your Point so judges hear you answer it.";
+  else tip="Beautiful shape. Now say it — naturally, not word for word.";
+  $("coDraftTip").textContent=tip;
+}
+$("coToSay").onclick=()=>{ if(!$("coPoint").value.trim()){ toast("Write your Point first"); return; } coStep(3); };
+$("coRefine").onclick=()=>coStep(2);
+// step 3: say it, timed
+$("coRec").onclick=()=>{
+  if(C.rec){ finishCoachTake(); return; }
+  C.rec={start:Date.now(), text:""}; $("coResult").style.display="none"; $("coLive").textContent = SR ? "Listening…" : "Say it out loud — tap Done when you finish.";
+  startCoachRec(t=>{ if(C.rec){ C.rec.text=t; $("coLive").textContent=t; } });
+  $("coRec").textContent="Done"; beep(880);
+  coTimer=setInterval(()=>{ const s=(Date.now()-C.rec.start)/1000; $("coTime").textContent=`0:${String(Math.min(59,Math.floor(s))).padStart(2,"0")}`; $("coTime").style.color = s>15 ? "#F4A3A3" : "#fff"; if(s>=30) finishCoachTake(); },200);
+};
+function finishCoachTake(){
+  if(!C.rec) return; clearInterval(coTimer); stopCoachRec(); beep(520,240);
+  const secs=Math.max(1,Math.round((Date.now()-C.rec.start)/1000)), text=C.rec.text.trim(); C.rec=null;
+  $("coTime").style.color="#fff";
+  const plan={point:$("coPoint").value.trim(), reason:$("coReason").value.trim(), close:$("coClose").value.trim()};
+  const said = text || coDraft();               // without speech, judge the plan
+  const fillers=(text.match(FILLER_RE)||[]).length, w=wc(text), wpm = w ? Math.round(w/secs*60) : 0;
+  const hasReason = REASON_RE.test(said) || (!!plan.reason && overlap(plan.reason, said)>=0.4);
+  const ss=sentences(said), last=ss[ss.length-1]||"";
+  const hasClose = CLOSE_RE.test(last) || (!!plan.close && overlap(plan.close, last)>=0.4);
+  const answered = overlap(C.q, ss.slice(0,2).join(" ")) > 0;
+  const coverage = text ? overlap(coDraft(), text) : 1;
+  const parts=[timingScore(secs), fillerScore(fillers), hasReason?5:3, hasClose?5:3, answered?5:3];
+  if(wpm) parts.push(paceScore(wpm));
+  let score=Math.round(parts.reduce((a,b)=>a+b,0)/parts.length*10)/10;
+  score=capForTiming(score, secs);
+  const prev=C.attempts[C.attempts.length-1];
+  C.attempts.push({secs,fillers,score,text});
+  const tips=[];
+  if(prev){ if(score>prev.score) tips.push("✓ Better than your last try — "+(fillers<prev.fillers?"fewer fillers. ":"")+(Math.abs(secs-12.5)<Math.abs(prev.secs-12.5)?"closer to the 10–15 s window.":"keep that energy.")); }
+  if(secs<10) tips.push("Talk a little more: add the specific moment behind your reason — who was there, what happened.");
+  if(secs>15) tips.push("Trim it: keep your Point, one Reason and your Close. Drop the extra example.");
+  if(fillers) tips.push(`You said ${fillers} filler word${fillers>1?"s":""}. When you need a second, pause and smile instead.`);
+  if(!answered) tips.push("Answer the question in your very first sentence — use one of its words so the judges hear it.");
+  if(!hasReason) tips.push("Add your “because”: a reason or a short story from your life makes it yours.");
+  if(!hasClose) tips.push("End with your closing line — it’s what judges remember.");
+  if(text && coverage<0.35) tips.push("You drifted from your plan. Glance at your Point and Close before you start.");
+  if(text && wpm>170) tips.push("Slow down a touch — let each sentence breathe.");
+  if(score>=4.3 && secs>=10 && secs<=15) tips.unshift("👑 That’s crown-worthy. Save it as your best answer — or try once more to make it even more you.");
+  if(tips.length===0) tips.push("Strong! Try once more and add one detail only you could say.");
+  $("coTips").innerHTML=""; tips.slice(0,4).forEach(t=>{ const d=document.createElement("div"); d.textContent=t; $("coTips").appendChild(d); });
+  $("coRTime").textContent=secs+" s"; $("coRFill").textContent=fillers; $("coRScore").textContent=score.toFixed(1);
+  $("coHistory").innerHTML=`<span class="label">Your tries</span>`; C.attempts.forEach((a,i)=>{ const d=document.createElement("div"); d.style.cssText="font-size:14px;display:flex;justify-content:space-between"; d.innerHTML=`<span>Try ${i+1}</span><span>${a.secs} s · ${a.fillers} filler${a.fillers===1?"":"s"} · <b>${a.score.toFixed(1)}</b></span>`; $("coHistory").appendChild(d); });
+  $("coResult").style.display="flex"; $("coRec").textContent="Try again · say it now";
+  if(!SR) $("coSayHint").textContent="Your phone’s browser can’t transcribe here, so the coach checks your timing and your written plan.";
+}
+$("coAgain").onclick=()=>{ $("coRec").click(); };
+$("coSave").onclick=()=>{
+  const best=C.attempts.reduce((a,b)=>b.score>a.score?b:a, C.attempts[0]||{secs:0,fillers:0,score:0});
+  S.bank[C.q]={cat:C.cat, point:$("coPoint").value.trim(), reason:$("coReason").value.trim(), close:$("coClose").value.trim(), best:{secs:best.secs,fillers:best.fillers,score:best.score}, date:today()};
+  S.answers++; touchStreak(); save(); toast("Saved to My best answers"); C=null; show("me");
+};
+$("coBack").onclick=()=>{ stopCoachRec(); clearInterval(coTimer); if(C) C.rec=null; C=null; show("home"); };
+$("scCoach").onclick=()=>{
+  const q=R.q, cat=R.cat, text=R.text;
+  if(R.rate.answered && R.rate.structure){ const crowned=commitRound(); if(crowned){ openCrowning(); return; } }
+  R=null; openCoach(q, cat, text);
+};
 
 /* ---------- coronation ---------- */
 function lastCrown(){ return S.crowns[S.crowns.length-1]; }
@@ -336,9 +480,45 @@ function renderMe(){
   items.forEach(it=>{ const d=document.createElement(it.crown?"button":"div"); d.className="card"; d.style.cssText="padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font-size:12px;font-weight:600;color:var(--ink)";
     d.innerHTML = it.crown ? `<svg width="40" height="29" viewBox="0 0 100 72" aria-hidden="true"><polygon points="6,58 6,26 17,42 28,20 39,42 50,10 61,42 72,20 83,42 94,26 94,58" fill="#D4AF37"/></svg><span></span>` : `<div style="width:44px;height:14px;margin:7px 0;background:#6A3093;transform:rotate(-12deg);border-radius:3px"></div><span></span>`;
     d.querySelector("span").textContent=it.t; if(it.crown){ d.setAttribute("aria-label",`Share ${it.t} card`); d.onclick=()=>openCard(it.c); } cs.appendChild(d); });
+  renderStory();
+  const bk=$("mBank"); bk.innerHTML="";
+  const entries=Object.entries(S.bank||{});
+  if(!entries.length){ bk.innerHTML=`<div class="muted" style="font-size:14px">Tap “Coach me” after any answer to build and save your best version here.</div>`; }
+  entries.reverse().forEach(([q,e])=>{ const d=document.createElement("details"); d.style.cssText="border-bottom:1px solid #F0E8F5;padding:8px 0";
+    d.innerHTML=`<summary style="cursor:pointer;font-size:14px;font-weight:600"></summary><p style="margin:8px 0 6px;font-size:14px;line-height:1.5"></p><div class="row between"><span class="muted" style="font-size:12px"></span><button class="chip" style="height:36px;font-size:13px">Practise again</button></div>`;
+    d.querySelector("summary").textContent=q; d.querySelector("p").textContent=[e.point,e.reason,e.close].filter(Boolean).join(" ");
+    d.querySelector(".muted").textContent=`Best: ${e.best.secs} s · ${e.best.fillers} fillers · ${Number(e.best.score).toFixed(1)}`;
+    d.querySelector("button").onclick=()=>openCoach(q, e.cat, ""); bk.appendChild(d); });
   $("mSound").checked=S.sound;
 }
 $("mSound").onchange=()=>{ S.sound=$("mSound").checked; save(); };
+
+/* ---------- my story: key life moments the coach can draw on ---------- */
+const STORY_IDEAS=["A childhood memory","A hard chapter I got through","Becoming a wife","Becoming a mother","A career milestone","Something I built","A person who shaped me","A time I helped someone","Starting over","Why I’m competing"];
+function renderStory(){
+  const box=$("mStory"); box.innerHTML="";
+  (S.story||[]).forEach(m=>{ const d=document.createElement("details"); d.style.cssText="border:1px solid var(--line);border-radius:14px;padding:10px 12px";
+    d.innerHTML=`<summary style="cursor:pointer;font-weight:600;font-size:14px"></summary><p style="margin:8px 0 4px;font-size:14px;line-height:1.5"></p><p class="muted" style="margin:0 0 8px;font-size:13px"></p><button class="chip" style="height:36px;font-size:13px;color:var(--err)">Delete</button>`;
+    d.querySelector("summary").textContent=m.title; d.querySelector("p").textContent=m.text; d.querySelector(".muted").textContent=m.lesson?("Taught me: "+m.lesson):"";
+    d.querySelector("button").onclick=()=>{ if(confirm("Delete this moment?")){ S.story=S.story.filter(x=>x.id!==m.id); save(); renderStory(); } };
+    box.appendChild(d); });
+  if(!(S.story||[]).length) box.innerHTML=`<span class="muted" style="font-size:13px">No moments yet — start with 3 to 5.</span>`;
+  const ideas=$("mStoryIdeas"); if(!ideas.children.length) STORY_IDEAS.forEach(t=>{ const b=document.createElement("button"); b.className="chip"; b.style.cssText="height:34px;font-size:12px;padding:0 10px"; b.textContent=t; b.onclick=()=>{ $("msTitle").value=t; $("msText").focus(); }; ideas.appendChild(b); });
+}
+let msTalking=false;
+$("msTalk").style.display = SR ? "" : "none";
+$("msTalk").onclick=()=>{
+  if(msTalking){ stopCoachRec(); msTalking=false; $("msTalk").textContent="Talk it out"; return; }
+  const base=$("msText").value.trim(); msTalking=startCoachRec(t=>{ $("msText").value=(base?base+" ":"")+t; }, ()=>{ msTalking=false; $("msTalk").textContent="Talk it out"; });
+  if(msTalking) $("msTalk").textContent="Stop";
+};
+$("msSave").onclick=()=>{
+  const title=$("msTitle").value.trim(), text=$("msText").value.trim(), lesson=$("msLesson").value.trim();
+  if(!title || !text){ toast("Add a title and what happened"); return; }
+  if(msTalking){ stopCoachRec(); msTalking=false; $("msTalk").textContent="Talk it out"; }
+  S.story=S.story||[]; S.story.push({id:Date.now().toString(36), title, text, lesson}); save();
+  $("msTitle").value=""; $("msText").value=""; $("msLesson").value=""; $("mStoryAdd").open=false; renderStory(); toast("Moment saved to your story");
+};
 $("mReset").onclick=()=>{ if(confirm("Reset all progress on this phone? This can’t be undone.")){ const keep={name:S.name,division:S.division,finale:S.finale,setup:true}; S=Object.assign({},DEFAULT,keep); save(); show("home"); toast("Progress reset"); } };
 
 /* ---------- boot ---------- */
