@@ -587,7 +587,7 @@ $("dpSave").onclick=()=>{ const name=$("dpName").value.trim(); if(!name){ toast(
   if(!S.finale && $("dpEnd").value) S.finale=$("dpEnd").value;
   save(); $("dpName").value=""; $("dpStart").value=""; $("dpEnd").value=""; $("dPgAdd").open=false; renderDiary(); toast("Pageant added"); };
 $("dFilter").onchange=renderDiary;
-$("dNew").onclick=()=>openEntry(null);
+$("dNew").onclick=()=>{ $("deGrateful").placeholder=""; $("deWhat").placeholder="Talk or type — the moments you want to remember"; openEntry(null); };
 function chipGroup(boxId, options, value){ const box=$(boxId); box.innerHTML=""; options.forEach(o=>{ const b=document.createElement("button"); b.className="chip"+(o===value?" on":""); b.style.cssText="height:38px;font-size:13px;padding:0 12px"; b.textContent=o; b.onclick=()=>{ box.dataset.value = box.dataset.value===o ? "" : o; [...box.children].forEach(c=>c.classList.toggle("on", c.textContent===box.dataset.value)); }; box.appendChild(b); }); box.dataset.value=value||""; }
 function openEntry(id){
   const e = id ? S.diary.find(x=>x.id===id) : null; dEdit = e ? e.id : null; dCurId = e ? e.id : "d"+Date.now().toString(36);
@@ -1067,9 +1067,58 @@ const SUPPORT_CHEERS = [
   "Remind her to eat and drink water. Supporters save the day.",
   "Tell her one thing she does better than anyone you know."
 ];
+const GRATITUDE = [
+  "Name one person who believed in you before you believed in yourself.",
+  "What’s one thing your body did for you today? Thank it.",
+  "Who taught you to be brave? Send them a thank-you today.",
+  "What small moment made you smile this week?",
+  "Which pageant sister made this journey better? Tell her.",
+  "What’s one thing about your life right now you once wished for?",
+  "Thank someone at home who makes your pageant dream possible.",
+  "What lesson from a hard day are you grateful for now?",
+  "Which part of your story are you proudest of?",
+  "What’s one thing you love about where you come from?",
+  "Who in your family will you think of when you walk on stage?",
+  "What made today a little easier? Write it down."
+];
+const SISTERHOOD = [
+  "One queen’s crown doesn’t dim another’s. We all shine together.",
+  "Pin her sash, fix her hem, cheer her name. That’s sisterhood.",
+  "Behind every queen is a sister who said, “You’ve got this.”",
+  "We came as strangers and we leave as sisters.",
+  "Her win is not your loss. Clap loudest for your sisters.",
+  "Share the safety pins, the snacks and the courage.",
+  "Real queens straighten each other’s crowns.",
+  "A pageant ends in one night. Sisterhood lasts a lifetime.",
+  "Tell a pageant sister what you admire about her today.",
+  "When one of us grows, all of us grow.",
+  "Backstage kindness is the most beautiful thing on show.",
+  "Every sister in that lineup has a story. Ask her to tell you hers."
+];
+// Short public-domain lines, with who wrote them.
+const QUOTES = [
+  ["I’m not afraid of storms, for I’m learning how to sail my ship.", "Louisa May Alcott, Little Women"],
+  ["Though she be but little, she is fierce.", "William Shakespeare, A Midsummer Night’s Dream"],
+  ["Be not afraid of greatness.", "William Shakespeare, Twelfth Night"],
+  ["This above all: to thine own self be true.", "William Shakespeare, Hamlet"],
+  ["My courage always rises at every attempt to intimidate me.", "Jane Austen, Pride and Prejudice"],
+  ["There is no charm equal to tenderness of heart.", "Jane Austen, Emma"],
+  ["I am no bird; and no net ensnares me.", "Charlotte Brontë, Jane Eyre"],
+  ["I would always rather be happy than dignified.", "Charlotte Brontë, Jane Eyre"],
+  ["“Hope” is the thing with feathers.", "Emily Dickinson"],
+  ["Optimism is the faith that leads to achievement.", "Helen Keller, Optimism"],
+  ["Trust thyself: every heart vibrates to that iron string.", "Ralph Waldo Emerson, Self-Reliance"],
+  ["A journey of a thousand miles begins with a single step.", "Lao Tzu, Tao Te Ching"]
+];
+const CHEER_MODES = [
+  {id:"cheer", label:"Cheer"}, {id:"gratitude", label:"Gratitude"}, {id:"sister", label:"Sisterhood"}, {id:"quote", label:"Quotes"}
+];
 function inPageantWeek(){ const d=daysToFinale(); return d!==null && d>=0 && d<=7; }
 function cheerPool(){
-  const g=S.game||{};
+  const g=S.game||{}, m=S.cheerMode||"cheer";
+  if(m==="gratitude") return GRATITUDE;
+  if(m==="sister") return SISTERHOOD;
+  if(m==="quote") return QUOTES.map(q=>q[0]);
   let pool = CHEERS.slice();
   if(inPageantWeek()) pool = WEEK_CHEERS.concat(WEEK_CHEERS, pool);
   if(g.role && g.role!=="contestant") pool = SUPPORT_CHEERS.concat(pool);
@@ -1083,17 +1132,28 @@ function renderCheer(){
   let txt = pool[cheerIdx % pool.length];
   if(nm && (g.role||"contestant")==="contestant" && txt.startsWith("Hey sister")) txt = txt.replace("Hey sister", "Hey "+nm);
   $("hCheerTxt").textContent = txt;
-  $("hCheerL").textContent = inPageantWeek() ? "Pageant week cheer" : "Today’s cheer";
+  const m=S.cheerMode||"cheer";
+  $("hCheerL").textContent = m==="gratitude" ? "Gratitude note" : m==="sister" ? "Sisterhood note" : m==="quote" ? "Words to rise by" : inPageantWeek() ? "Pageant week cheer" : "Today’s cheer";
+  const q = m==="quote" ? QUOTES.find(x=>x[0]===txt) : null;
+  $("hCheerBy").style.display = q ? "" : "none"; $("hCheerBy").textContent = q ? "— "+q[1] : "";
+  $("hCheerDiary").style.display = m==="gratitude" ? "" : "none";
+  const mb=$("hCheerModes"); mb.innerHTML="";
+  CHEER_MODES.forEach(x=>{ const c=document.createElement("button"); c.type="button"; c.className="chip"+(m===x.id?" on":""); c.style.cssText="height:32px;font-size:12px;padding:0 10px"; c.textContent=x.label;
+    c.onclick=()=>{ S.cheerMode=x.id; cheerIdx=null; save(); renderCheer(); }; mb.appendChild(c); });
   const role = ROLES.find(r=>r.id===(g.role||"contestant"));
   const bits = [role.label]; if(g.mode==="real" && g.name) bits.push(g.name); if(g.mode==="real" && g.location) bits.push(g.location);
   $("hGameTag").textContent = bits.join(" · ");
 }
 $("hCheerNext").onclick=()=>{ const n=cheerPool().length; cheerIdx = (cheerIdx + 1 + Math.floor(Math.random()*(n-1))) % n; renderCheer(); };
 $("hCheerShare").onclick=async ()=>{
-  const text = `${$("hCheerTxt").textContent} 👑\n— sent with PageantRize · pageantrize.com`;
+  const by = $("hCheerBy").style.display==="none" ? "" : " "+$("hCheerBy").textContent;
+  const text = `${$("hCheerTxt").textContent}${by} 👑\n— sent with PageantRize · pageantrize.com`;
   if(navigator.share){ try{ await navigator.share({text}); }catch(e){} }
   else { try{ await navigator.clipboard.writeText(text); toast("Copied — paste it to your sister"); }catch(e){ toast("Couldn’t copy"); } }
 };
+
+$("hCheerDiary").onclick=()=>{ const prompt=$("hCheerTxt").textContent; openEntry(null);
+  $("deGrateful").placeholder=prompt; $("deWhat").placeholder="Gratitude note: "+prompt; setTimeout(()=>$("deGrateful").focus(),300); };
 
 /* ---------- boot ---------- */
 applyPath();
@@ -1102,7 +1162,7 @@ if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
 /* ---------- updates: always pick up the newest version ---------- */
-const APP_VERSION = 13;
+const APP_VERSION = 14;
 let swReg = null;
 if("serviceWorker" in navigator && location.protocol!=="file:"){
   window.addEventListener("load",()=>{
