@@ -1,4 +1,4 @@
-# PageantRize by TechDIVA
+# PageantRize by [TechDIVA](https://www.techdiva.io)
 
 **Rise to the crown.** A pageant-prep app for Mrs contestants: train every round and earn your crown in the Final Five by answering like a queen.
 
