@@ -6,7 +6,8 @@
 /* ---------- storage ---------- */
 const KEY = "pageantrize_v1";
 const DEFAULT = { setup:false, name:"", division:"Mrs", finale:"", level:0, sashes:0, crowns:[], answers:0,
-  best:0, streak:0, lastDay:"", todayCount:0, checks:{}, sound:true, history:[], bank:{}, story:[], path:null };
+  best:0, streak:0, lastDay:"", todayCount:0, checks:{}, sound:true, history:[], bank:{}, story:[], path:null,
+  diary:[], pageants:[] };
 let S = load();
 S.division = "Mrs"; // Mrs-only launch
 function load(){ try{ return Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(KEY)||"{}")); }catch(e){ return Object.assign({}, DEFAULT); } }
@@ -38,7 +39,7 @@ function beep(f=660,ms=160){ if(!S.sound) return; try{ audioCtx=audioCtx||new (w
 function ringBg(pct, fg, bg){ return `conic-gradient(${fg} 0 ${pct}%, ${bg} ${pct}% 100%)`; }
 
 /* ---------- navigation ---------- */
-const TABBED = ["home","me"];
+const TABBED = ["home","diary","me"];
 function show(id){
   document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active", s.id==="s-"+id));
   $("tabs").hidden = !TABBED.includes(id);
@@ -48,6 +49,7 @@ function show(id){
   window.scrollTo(0,0);
   if(id==="home") renderHome();
   if(id==="me") renderMe();
+  if(id==="diary") renderDiary();
 }
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
   if(b.dataset.tab==="practice") startRound("practice"); else show(b.dataset.tab);
@@ -533,6 +535,86 @@ $("msSave").onclick=()=>{
   $("msTitle").value=""; $("msText").value=""; $("msLesson").value=""; $("mStoryAdd").open=false; renderStory(); toast("Moment saved to your story");
 };
 $("mReset").onclick=()=>{ if(confirm("Reset all progress on this phone? This can’t be undone.")){ const keep={name:S.name,division:S.division,finale:S.finale,setup:true}; S=Object.assign({},DEFAULT,keep); save(); show("home"); toast("Progress reset"); } };
+
+/* ---------- pageant diary: a private journal for real pageants ---------- */
+const ENTRY_TYPES=["Rehearsal","Interview","Onstage","Mentor session","Photoshoot","Event day","Reflection"];
+const MOODS=["Nervous","Unsure","Okay","Good","Confident","Like a queen"];
+let dEdit=null, dTalking=false;
+const fmtDate = d => d ? new Date(d+"T00:00:00").toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}) : "";
+function pageantName(id){ const p=(S.pageants||[]).find(x=>x.id===id); return p ? p.name : ""; }
+function renderDiary(){
+  // real pageants
+  const pb=$("dPageants"); pb.innerHTML="";
+  if(!(S.pageants||[]).length) pb.innerHTML=`<div class="muted" style="font-size:14px">Add the real pageants you’re competing in.</div>`;
+  (S.pageants||[]).forEach(p=>{
+    const n=(S.diary||[]).filter(e=>e.pageant===p.id).length;
+    const d=document.createElement("div"); d.className="card"; d.style.cssText="display:flex;flex-direction:column;gap:8px;padding:14px 16px";
+    d.innerHTML=`<div class="row between"><b class="serif" style="font-size:18px;color:var(--royal)"></b><span class="muted" style="font-size:12px"></span></div><span class="muted" style="font-size:13px"></span><div class="row" style="gap:8px"><input type="text" placeholder="Result / title won (after the finale)" maxlength="60" style="height:44px;font-size:14px"><button class="chip" style="height:44px;flex-shrink:0">Save</button></div>`;
+    d.querySelector("b").textContent=p.name; d.querySelectorAll(".muted")[0].textContent=`${n} entr${n===1?"y":"ies"}`;
+    d.querySelectorAll(".muted")[1].textContent=[p.start&&fmtDate(p.start), p.end&&("Finale "+fmtDate(p.end))].filter(Boolean).join(" · ") || "Dates not set";
+    const inp=d.querySelector("input"); inp.value=p.result||"";
+    d.querySelector("button").onclick=()=>{ p.result=inp.value.trim(); save(); toast(p.result?"Result saved 👑":"Saved"); };
+    pb.appendChild(d);
+  });
+  // filter
+  const f=$("dFilter"), cur=f.value||"all";
+  f.innerHTML=`<option value="all">All entries</option>`+(S.pageants||[]).map(p=>`<option value="${p.id}"></option>`).join("");
+  [...f.options].slice(1).forEach((o,i)=>o.textContent=S.pageants[i].name);
+  f.value=[...f.options].some(o=>o.value===cur)?cur:"all";
+  // entries
+  const list=$("dList"); list.innerHTML="";
+  const entries=(S.diary||[]).filter(e=>f.value==="all"||e.pageant===f.value).slice().sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  if(!entries.length) list.innerHTML=`<div class="card muted" style="font-size:14px;text-align:center">No entries yet. Write after each rehearsal, interview or mentor session — future you will thank you.</div>`;
+  entries.forEach(e=>{
+    const d=document.createElement("button"); d.className="card"; d.style.cssText="text-align:left;display:flex;flex-direction:column;gap:6px;color:var(--ink);width:100%";
+    d.innerHTML=`<div class="row between" style="width:100%"><span class="label"></span><span class="muted" style="font-size:12px"></span></div><span style="font-size:14px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden"></span><span class="muted" style="font-size:12px"></span>`;
+    d.querySelector(".label").textContent=[e.type, pageantName(e.pageant)].filter(Boolean).join(" · ")||"Entry";
+    d.querySelectorAll(".muted")[0].textContent=fmtDate(e.date);
+    d.querySelector("span[style*='line-clamp']").textContent=e.what||e.well||"(no notes)";
+    const qn=(e.qs||[]).length; d.querySelectorAll(".muted")[1].textContent=[e.mood&&("Felt: "+e.mood), qn&&(qn+" real question"+(qn>1?"s":""))].filter(Boolean).join(" · ");
+    d.onclick=()=>openEntry(e.id); list.appendChild(d);
+  });
+}
+$("dpSave").onclick=()=>{ const name=$("dpName").value.trim(); if(!name){ toast("Name the pageant"); return; }
+  S.pageants=S.pageants||[]; S.pageants.push({id:"p"+Date.now().toString(36), name, start:$("dpStart").value, end:$("dpEnd").value, result:""});
+  if(!S.finale && $("dpEnd").value) S.finale=$("dpEnd").value;
+  save(); $("dpName").value=""; $("dpStart").value=""; $("dpEnd").value=""; $("dPgAdd").open=false; renderDiary(); toast("Pageant added"); };
+$("dFilter").onchange=renderDiary;
+$("dNew").onclick=()=>openEntry(null);
+function chipGroup(boxId, options, value){ const box=$(boxId); box.innerHTML=""; options.forEach(o=>{ const b=document.createElement("button"); b.className="chip"+(o===value?" on":""); b.style.cssText="height:38px;font-size:13px;padding:0 12px"; b.textContent=o; b.onclick=()=>{ box.dataset.value = box.dataset.value===o ? "" : o; [...box.children].forEach(c=>c.classList.toggle("on", c.textContent===box.dataset.value)); }; box.appendChild(b); }); box.dataset.value=value||""; }
+function openEntry(id){
+  const e = id ? S.diary.find(x=>x.id===id) : null; dEdit = e ? e.id : null;
+  $("deTitle").textContent = e ? "Diary entry" : "New diary entry";
+  $("deDate").value = e ? e.date : today();
+  const sel=$("dePageant"); sel.innerHTML=`<option value="">— None —</option>`+(S.pageants||[]).map(p=>`<option value="${p.id}"></option>`).join(""); [...sel.options].slice(1).forEach((o,i)=>o.textContent=S.pageants[i].name);
+  sel.value = e ? (e.pageant||"") : ($("dFilter").value!=="all" ? $("dFilter").value : ((S.pageants||[]).slice(-1)[0]||{}).id||"");
+  chipGroup("deType", ENTRY_TYPES, e&&e.type); chipGroup("deMood", MOODS, e&&e.mood);
+  $("deWhat").value=e?e.what:""; $("deQs").value=e?(e.qs||[]).join("\n"):""; $("deWell").value=e?e.well:""; $("deImprove").value=e?e.improve:""; $("deFeedback").value=e?e.feedback:""; $("deGrateful").value=e?e.grateful:"";
+  $("deDelete").style.display = e ? "" : "none"; $("deTalk").style.display = SR ? "" : "none";
+  // practise real questions straight from the entry
+  const old=$("deQsPractice"); if(old) old.remove();
+  if(e && (e.qs||[]).length){ const box=document.createElement("div"); box.id="deQsPractice"; box.style.cssText="display:flex;flex-direction:column;gap:6px";
+    e.qs.forEach(q=>{ const b=document.createElement("button"); b.className="chip"; b.style.cssText="height:auto;min-height:42px;padding:8px 12px;text-align:left;font-size:13px;line-height:1.35"; b.textContent="Practice: "+q; b.onclick=()=>openCoach(q,"From my diary",""); box.appendChild(b); });
+    $("deQs").parentNode.appendChild(box); }
+  show("entry");
+}
+$("deTalk").onclick=()=>{
+  if(dTalking){ stopCoachRec(); dTalking=false; $("deTalk").textContent="Talk it out"; return; }
+  const base=$("deWhat").value.trim(); dTalking=startCoachRec(t=>{ $("deWhat").value=(base?base+" ":"")+t; }, ()=>{ dTalking=false; $("deTalk").textContent="Talk it out"; });
+  if(dTalking) $("deTalk").textContent="Stop";
+};
+$("deSave").onclick=()=>{
+  if(dTalking){ stopCoachRec(); dTalking=false; $("deTalk").textContent="Talk it out"; }
+  const entry={ date:$("deDate").value||today(), pageant:$("dePageant").value, type:$("deType").dataset.value||"", mood:$("deMood").dataset.value||"",
+    what:$("deWhat").value.trim(), qs:$("deQs").value.split("\n").map(s=>s.trim()).filter(Boolean).slice(0,20), well:$("deWell").value.trim(),
+    improve:$("deImprove").value.trim(), feedback:$("deFeedback").value.trim(), grateful:$("deGrateful").value.trim() };
+  if(!entry.what && !entry.qs.length && !entry.well && !entry.improve && !entry.feedback && !entry.grateful){ toast("Write something first"); return; }
+  S.diary=S.diary||[];
+  if(dEdit){ Object.assign(S.diary.find(x=>x.id===dEdit), entry); } else { S.diary.push(Object.assign({id:"d"+Date.now().toString(36)}, entry)); touchStreak(); }
+  save(); toast(entry.qs.length ? `Saved · ${entry.qs.length} real question${entry.qs.length>1?"s":""} ready to practice` : "Diary entry saved"); dEdit=null; show("diary");
+};
+$("deDelete").onclick=()=>{ if(dEdit && confirm("Delete this diary entry?")){ S.diary=S.diary.filter(x=>x.id!==dEdit); save(); dEdit=null; show("diary"); } };
+$("deBack").onclick=()=>{ if(dTalking){ stopCoachRec(); dTalking=false; } dEdit=null; show("diary"); };
 
 /* ---------- my pageant path ---------- */
 function renderPath(){

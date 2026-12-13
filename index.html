@@ -69,7 +69,7 @@
   .ladder.locked{background:var(--soft);color:#6E6080}
   .ladder.current{background:#fff;border:2px solid var(--amethyst);color:var(--royal);font-weight:700}
   .ladder.done{background:#fff;border:1px solid var(--line)}
-  .tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:var(--sb);z-index:10}
+  .tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:var(--sb);z-index:10}
   .tabs[hidden]{display:none}
   .tabs button{height:64px;border:none;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:600;color:#6E6080}
   .tabs button.on{color:var(--royal);font-weight:700}
@@ -351,9 +351,63 @@
   <p class="muted" style="font-size:12px;text-align:center;margin:0">PageantRize by TechDIVA · Your answers stay on this phone. We judge answers, voice and poise — never looks. <a href="privacy.html" style="color:var(--amethyst)">Privacy policy</a></p>
 </section>
 
+<!-- PAGEANT DIARY -->
+<section class="screen has-tabs" id="s-diary">
+  <div class="row between"><h1 class="title">My pageant diary</h1></div>
+  <p class="muted" style="margin:0">Your private journal for real pageants — rehearsals, interviews, mentor sessions and the big night. It stays on this phone.</p>
+
+  <span class="label">My real pageants</span>
+  <div id="dPageants" style="display:flex;flex-direction:column;gap:8px"></div>
+  <details class="card" id="dPgAdd" style="padding:12px 16px">
+    <summary style="cursor:pointer;font-weight:700;color:var(--amethyst);font-size:15px">+ Add a pageant</summary>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+      <input type="text" id="dpName" placeholder="Pageant name, e.g. Mrs India 2027" maxlength="60">
+      <div class="row" style="gap:8px"><label class="muted" style="font-size:12px;flex:1">Starts<input type="date" id="dpStart"></label><label class="muted" style="font-size:12px;flex:1">Finale<input type="date" id="dpEnd"></label></div>
+      <button class="btn primary" id="dpSave" style="height:48px">Save pageant</button>
+    </div>
+  </details>
+
+  <div class="row between"><span class="label">Entries</span><select id="dFilter" style="height:40px;border-radius:12px;border:1px solid var(--line);background:#fff;font:600 14px Inter,sans-serif;color:var(--royal);padding:0 10px;max-width:60%"></select></div>
+  <button class="btn primary" id="dNew">+ New diary entry</button>
+  <div id="dList" style="display:flex;flex-direction:column;gap:10px"></div>
+</section>
+
+<!-- DIARY ENTRY -->
+<section class="screen" id="s-entry">
+  <div class="row"><button class="back" id="deBack" aria-label="Back to diary"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="#3B1259" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h1 class="title" style="font-size:24px" id="deTitle">New diary entry</h1></div>
+  <div class="row" style="gap:8px"><label class="muted" style="font-size:12px;flex:1">Date<input type="date" id="deDate"></label><label class="muted" style="font-size:12px;flex:1.4">Pageant<select id="dePageant" style="width:100%;height:52px;border-radius:14px;border:1px solid var(--line);background:#fff;font:500 15px Inter,sans-serif;padding:0 10px"></select></label></div>
+  <div><span class="label">What was it?</span><div class="chips" id="deType" style="margin-top:8px"></div></div>
+  <div><span class="label">How I felt</span><div class="chips" id="deMood" style="margin-top:8px"></div></div>
+  <div class="card" style="display:flex;flex-direction:column;gap:8px">
+    <label class="label" for="deWhat">What happened</label>
+    <textarea id="deWhat" rows="4" placeholder="Talk or type — the moments you want to remember" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
+    <button class="btn outline" id="deTalk" style="height:44px">Talk it out</button>
+  </div>
+  <div class="card" style="display:flex;flex-direction:column;gap:8px">
+    <label class="label" for="deQs">Questions I was asked</label>
+    <span class="muted" style="font-size:13px">One per line. Each becomes a one-tap practice round in Coach mode.</span>
+    <textarea id="deQs" rows="3" placeholder="e.g. What does the Mrs title mean to you?" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
+  </div>
+  <div class="card" style="display:flex;flex-direction:column;gap:8px">
+    <label class="label" for="deWell">What went well</label>
+    <textarea id="deWell" rows="2" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
+    <label class="label" for="deImprove">What I’ll improve</label>
+    <textarea id="deImprove" rows="2" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
+    <label class="label" for="deFeedback">Feedback I received</label>
+    <textarea id="deFeedback" rows="2" placeholder="From mentors, judges, choreographers…" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
+    <label class="label" for="deGrateful">Grateful for</label>
+    <textarea id="deGrateful" rows="2" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:10px;margin-top:4px">
+    <button class="btn primary" id="deSave">Save entry</button>
+    <button class="btn outline" id="deDelete" style="display:none;color:var(--err);border-color:var(--err)">Delete entry</button>
+  </div>
+</section>
+
 <nav class="tabs" id="tabs" hidden>
   <button data-tab="home" class="on"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M5 18V9l4 3 3-6 3 6 4-3v9" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>Stage</button>
   <button data-tab="practice"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>Practice</button>
+  <button data-tab="diary"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>Diary</button>
   <button data-tab="me"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>Me</button>
 </nav>
 <div class="toast" id="toast" role="status"></div>
