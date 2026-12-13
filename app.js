@@ -1495,7 +1495,7 @@ async function prRender(){
   $("prListen").style.display = prTab==="listen" ? "flex" : "none";
   if(prTab==="intro") renderPrIntro(); else if(prTab==="qa") renderPrQA(); else renderPlaylist();
 }
-function openPrep(tab){ if(tab) prTab=tab; show("prep"); prRender(); }
+function openPrep(tab){ if(tab) prTab=tab; show("prep"); prRender(); refreshPlan(); }
 $("prBack").onclick=()=>{ stopPlaylist(); if(recState) recState.mr.stop(); show("home"); };
 
 /* intro */
@@ -1651,8 +1651,12 @@ function renderPrQA(){
   let items = prSource==="app" ? appQs() : prSource==="own" ? ownQs() : [...packQs(), ...appQs(), ...ownQs()].filter(Boolean).filter(x=>bankText(x.q));
   if(prSource==="ready"){ const seen=new Set(); items=items.filter(x=>!seen.has(x.q) && seen.add(x.q)); Object.keys(S.bank||{}).forEach(q=>{ if(!seen.has(q) && bankText(q)){ seen.add(q); items.push({q,cat:S.bank[q].cat}); } }); }
   if(!items.length){ box.innerHTML=`<div class="muted" style="font-size:14px">${prSource==="own"?"Add questions from your class or pageant below.":"Nothing here yet — open a question, write your answer and tap Save."}</div>`; return; }
-  let cat=null;
-  items.forEach(it=>{ if(prSource==="app" && it.cat!==cat){ cat=it.cat; const h=document.createElement("div"); h.className="label"; h.style.marginTop="4px"; h.textContent=cat; box.appendChild(h); } box.appendChild(qRow(it)); });
+  let cat=null, shown=0, hidden=0;
+  items.forEach(it=>{
+    if(prSource==="app" && it.cat!==cat){ if(hidden){ box.appendChild(lockedCard(hidden, `“${cat}” questions`)); } cat=it.cat; shown=0; hidden=0; const h=document.createElement("div"); h.className="label"; h.style.marginTop="4px"; h.textContent=cat; box.appendChild(h); }
+    if(prSource==="app" && !isPremium() && shown>=FREE_PER_CAT){ hidden++; return; }
+    shown++; box.appendChild(qRow(it)); });
+  if(hidden) box.appendChild(lockedCard(hidden, `“${cat}” questions`));
 }
 function prJumpNext(){
   const segs=S.pack.segments; let si=-1, q=null;
@@ -1961,6 +1965,7 @@ async function aiCall(path, body){
   let r; try{ r=await fetch(AI_URL+path,{method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+token}, body:JSON.stringify(body)}); }
   catch(e){ throw new Error("The AI coach needs an internet connection."); }
   let data={}; try{ data=await r.json(); }catch(e){}
+  if(data.plan){ S.plan=data.plan; }
   if(!r.ok) throw new Error(data.error || "The AI coach is not available right now.");
   return data;
 }
@@ -1995,7 +2000,9 @@ function aiPanel(opts){
       use.onclick=()=>{ opts.setAnswer(d.reframed); toast("Updated — now say it out loud 👑"); };
       again.onclick=run;
       fu.style.display=d.followup?"":"none"; fu.onclick=()=>{ coRet="prep"; openCoach(d.followup, "Follow-up", ""); };
-    }catch(e){ if(e.message) out.innerHTML=`<span style="font-size:13px;color:#9B2C2C"></span>`, out.firstChild.textContent=e.message; else out.style.display="none"; }
+    }catch(e){ if(e.message){ out.innerHTML=`<span style="font-size:13px;color:#9B2C2C;line-height:1.45"></span>`; out.firstChild.textContent=e.message;
+        const em=(e.message.match(/[\w.+-]+@[\w-]+\.[\w.]+/)||[])[0]; if(em){ const a=document.createElement("a"); a.className="btn primary"; a.style.cssText="height:42px;font-size:14px;text-decoration:none"; a.href=`mailto:${em}?subject=${encodeURIComponent("PageantRize AI coach — more access")}`; a.textContent="Email "+em; out.appendChild(a); } }
+      else out.style.display="none"; }
     go.disabled=false; go.textContent="✨ Reframe with AI";
   };
   go.onclick=()=>{ if(!opened){ opened=true; optsEl.style.display="flex"; drawTones(); go.textContent="✨ Reframe now"; return; } run(); };
@@ -2012,6 +2019,21 @@ const SEG_THEMES = [
   [/womanhood|marriage|motherhood/i, /\b(marriage|married|husband|mother\w*|children|kids|wife|in-laws?|family)\b/i],
   [/crown|representation/i, /\b(crown|title|reign|represent\w*|ambassador|sash|win)\b/i]
 ];
+const CONTACT = "techdiva.ai@gmail.com";
+const FREE_PER_CAT = 3;
+function isPremium(){ return S.plan==="owner" || S.plan==="premium"; }
+async function refreshPlan(){
+  try{ if(!window.PRAuth || !window.PRAuth.idToken) return; const t=await window.PRAuth.idToken(); if(!t) return;
+    const r=await fetch(AI_URL+"/me",{method:"POST", headers:{"Authorization":"Bearer "+t}}); if(!r.ok) return;
+    const d=await r.json(); if(d.plan && d.plan!==S.plan){ S.plan=d.plan; save(); if($("s-prep").classList.contains("active") && prTab==="qa") renderPrQA(); } }catch(e){}
+}
+function lockedCard(n, what){
+  const d=document.createElement("div"); d.className="card"; d.style.cssText="display:flex;flex-direction:column;gap:8px;border:1px dashed var(--amethyst)";
+  d.innerHTML=`<b style="font-size:15px;color:var(--royal)"></b><span class="muted" style="font-size:13px;line-height:1.45"></span><a class="btn primary" style="height:42px;font-size:14px;text-decoration:none"></a>`;
+  d.children[0].textContent=`🔒 ${n} more ${what}`; d.children[1].textContent="The full question bank and AI coach are part of PageantRize Premium. Ask for access — we’ll set you up.";
+  d.children[2].href=`mailto:${CONTACT}?subject=${encodeURIComponent("PageantRize Premium access")}`; d.children[2].textContent="Email "+CONTACT;
+  return d;
+}
 function localSegmentFor(q){
   const segs=(S.pack&&S.pack.segments)||[]; let best=-1, bs=0;
   const Q=[...contentWords(q)].map(w=>w.replace(/s$/,""));
@@ -2041,7 +2063,7 @@ if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
 /* ---------- updates: always pick up the newest version ---------- */
-const APP_VERSION = 21;
+const APP_VERSION = 22;
 let swReg = null;
 if("serviceWorker" in navigator && location.protocol!=="file:"){
   window.addEventListener("load",()=>{
