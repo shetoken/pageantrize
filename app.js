@@ -50,10 +50,10 @@ function show(id){
   document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active", s.id==="s-"+id));
   $("tabs").hidden = !TABBED.includes(id);
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===id));
-  const dark = ["welcome","round","crown"].includes(id);
+  const dark = ["welcome","game","round","crown"].includes(id);
   document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#3B1259" : (id==="card"?"#EFE6F7":"#FBF8F3"));
   window.scrollTo(0,0);
-  if(id==="home") renderHome();
+  if(id==="home"){ renderHome(); renderCheer(); }
   if(id==="me") renderMe();
   if(id==="diary") renderDiary();
 }
@@ -70,7 +70,7 @@ function renderWelcome(){
 $("wAge").onchange=()=>{ $("wBegin").disabled = !$("wAge").checked; };
 $("wBegin").onclick=()=>{ if(!$("wAge").checked){ toast("PageantRize is for adults 18+"); return; }
   S.name=$("wName").value.trim(); S.finale=$("wDate").value; S.adult=true; S.adultAt=today(); S.setup=true; save();
-  if(needsLogin()){ show("login"); renderLogin(); } else show("home"); };
+  openGame(); };
 
 /* ---------- streak ---------- */
 function touchStreak(){
@@ -946,6 +946,155 @@ $("mPathSave").onclick=()=>{
   S.path=p; save(); applyPath(); renderMe(); toast(`Your path: ${p[0]} → ${p[4]}`);
 };
 
+/* ---------- pageant game setup: who you are + which journey ---------- */
+const AV_FACE = `<circle cx="32" cy="36" r="13" fill="#E8B996"/><path d="M18 36c0-12 6-18 14-18s14 6 14 18c-2-6-6-9-14-9s-12 3-14 9z" fill="#3B2314"/><path d="M14 64c2-11 9-15 18-15s16 4 18 15z" fill="#6A3093"/>`;
+const AVATARS = {
+  contestant: `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#3B1259"/>${AV_FACE}<polygon points="22,20 22,12 27,16 32,8 37,16 42,12 42,20" fill="#D4AF37"/><path d="M20 52l24 10" stroke="#D4AF37" stroke-width="4"/></svg>`,
+  mentor: `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#2F6B8F"/>${AV_FACE}<polygon points="50,8 52.5,14 59,14 54,18 56,24 50,20 44,24 46,18 41,14 47.5,14" fill="#D4AF37"/><rect x="24" y="52" width="16" height="10" rx="2" fill="#fff"/><path d="M32 52v10" stroke="#2F6B8F" stroke-width="1.5"/></svg>`,
+  supporter: `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#B4436C"/>${AV_FACE}<circle cx="11" cy="44" r="7" fill="#D4AF37"/><circle cx="53" cy="44" r="7" fill="#D4AF37"/><path d="M32 60c-6-4-9-7-9-10a4 4 0 0 1 9-2 4 4 0 0 1 9 2c0 3-3 6-9 10z" fill="#fff"/></svg>`
+};
+const ROLES = [
+  {id:"contestant", label:"Contestant", sub:"I’m competing"},
+  {id:"mentor",     label:"Mentor",     sub:"I guide queens"},
+  {id:"supporter",  label:"Supporter",  sub:"I cheer them on"}
+];
+const OWN_KINDS = {
+  city:      {label:"My city",             place:"City name",         ph:"e.g. Boston",           make:p=>[`${p} Rising Queen`,`Mrs ${p}`,`Mrs ${p} Metro`,"Mrs State","Mrs National"]},
+  school:    {label:"School & college",    place:"School or college", ph:"e.g. Wellesley",        make:p=>[`${p} Debut`,`${p} Class Queen`,`${p} Queen`,"Alumni Queen","Community Queen"]},
+  community: {label:"Community / society", place:"Community name",    ph:"e.g. Riverside Society",make:p=>[`${p} Debut`,`${p} Queen`,"Neighborhood Queen","City Queen","State Queen"]},
+  friends:   {label:"Friends & family",    place:"Group name",        ph:"e.g. Book Club",        make:p=>[`${p} Debut`,`${p} Spotlight`,`${p} Finalist`,`${p} Runner-up`,`${p} Queen`]}
+};
+let gm = {};
+function gmPathFor(){
+  if(gm.mode==="classic") return PATH_PRESETS.Classic.slice();
+  if(gm.mode==="real"){
+    const name=$("gmName").value.trim(), title=$("gmTitle").value.trim(), big=$("gmBig").value.trim();
+    const t = title || name || "The crown";
+    return ["Audition","Finalist","Grand Finale", t, big || `${t} Ambassador`].map(x=>x.slice(0,30));
+  }
+  const k=OWN_KINDS[gm.kind||"city"], p=($("gmPlace").value.trim()||k.ph.replace("e.g. ","")).slice(0,18);
+  return k.make(p).map(x=>x.slice(0,30));
+}
+function gmRender(){
+  const rb=$("gmRoles"); rb.innerHTML="";
+  ROLES.forEach(r=>{ const b=document.createElement("button"); b.type="button"; b.className="role"+(gm.role===r.id?" on":""); b.setAttribute("aria-pressed", gm.role===r.id);
+    b.innerHTML=AVATARS[r.id]+`<span></span><span style="font-weight:400;font-size:11px;opacity:.8"></span>`;
+    b.children[1].textContent=r.label; b.children[2].textContent=r.sub;
+    b.onclick=()=>{ gm.role=r.id; gmRender(); }; rb.appendChild(b); });
+  const helping = gm.role!=="contestant";
+  $("gmJourneyLabel").textContent = helping ? "The pageant I’m cheering for" : "My pageant";
+  const opts = [
+    {id:"real",    t: helping ? "A real pageant" : "I’m competing in a real pageant", s:"Use its real crown titles, place and date"},
+    {id:"classic", t:"Start with the classic journey", s:"New to pageants? Rising Queen → Mrs World"},
+    {id:"own",     t:"Build my own journey", s:"City, school, community or friends — make it a game"}
+  ];
+  const ob=$("gmOptions"); ob.innerHTML="";
+  opts.forEach(o=>{ const b=document.createElement("button"); b.type="button"; b.className="opt"+(gm.mode===o.id?" on":""); b.innerHTML="<b></b><span></span>";
+    b.children[0].textContent=o.t; b.children[1].textContent=o.s; b.onclick=()=>{ gm.mode=o.id; gmRender(); }; ob.appendChild(b); });
+  $("gmReal").style.display = gm.mode==="real" ? "flex" : "none";
+  $("gmOwn").style.display = gm.mode==="own" ? "flex" : "none";
+  if(gm.mode==="own"){
+    const kb=$("gmOwnKind"); kb.innerHTML="";
+    Object.entries(OWN_KINDS).forEach(([id,k])=>{ const c=document.createElement("button"); c.type="button"; c.className="chip"+((gm.kind||"city")===id?" on":""); c.style.cssText="height:38px;font-size:13px;padding:0 12px"; c.textContent=k.label;
+      c.onclick=()=>{ gm.kind=id; gmRender(); }; kb.appendChild(c); });
+    const k=OWN_KINDS[gm.kind||"city"]; $("gmPlaceLabel").textContent=k.place; $("gmPlace").placeholder=k.ph;
+  }
+  gmPreview();
+}
+function gmPreview(){ $("gmPreview").textContent = gmPathFor().join("  →  "); }
+["gmName","gmTitle","gmBig","gmPlace"].forEach(id=>$(id).addEventListener("input", gmPreview));
+function openGame(){
+  const g=S.game||{};
+  gm = {role:g.role||"contestant", mode:g.mode||"classic", kind:g.kind||"city"};
+  $("gmName").value=g.name||""; $("gmTitle").value=g.title||""; $("gmBig").value=g.big||""; $("gmLoc").value=g.location||""; $("gmDate").value=g.date||S.finale||""; $("gmPlace").value=g.place||"";
+  gmRender(); show("game");
+}
+$("gmGo").onclick=()=>{
+  if(gm.mode==="real" && !$("gmName").value.trim()){ toast("Add the pageant’s name"); $("gmName").focus(); return; }
+  const g={role:gm.role, mode:gm.mode, kind:gm.kind, name:$("gmName").value.trim().slice(0,50), title:$("gmTitle").value.trim(), big:$("gmBig").value.trim(),
+    location:$("gmLoc").value.trim().slice(0,50), date:$("gmDate").value, place:$("gmPlace").value.trim()};
+  S.game=g; S.path=gmPathFor(); applyPath();
+  if(gm.mode==="real"){
+    if(g.date) S.finale=g.date;
+    S.pageants=S.pageants||[];
+    const ex=S.pageants.find(p=>p.name.toLowerCase()===g.name.toLowerCase());
+    if(ex){ ex.location=g.location; if(g.date) ex.end=g.date; }
+    else S.pageants.push({id:"p"+Date.now().toString(36), name:g.name, location:g.location, start:"", end:g.date, result:""});
+  }
+  save();
+  if(needsLogin()){ show("login"); renderLogin(); } else show("home");
+};
+$("mGame").onclick=openGame;
+
+/* ---------- cheer notes: little sparks of joy, extra for pageant week ---------- */
+const CHEERS = [
+  "Hey sister, what makes you happy? Bring that smile on stage.",
+  "You didn’t come this far to only come this far. Shine, queen.",
+  "Your story is your superpower. Tell it like you mean it.",
+  "Breathe in confidence, breathe out doubt.",
+  "The crown is already in your heart. The stage just gets to see it.",
+  "Drink your water, rest your feet, and remember why you started.",
+  "A slip on stage? Smile through it. Queens recover beautifully.",
+  "You’re not competing against them. You’re showing up as you.",
+  "Somebody out there is inspired just because you said yes to this.",
+  "Shoulders back, chin up, heart open. You’ve got this.",
+  "Your family, your work, your why — that’s what makes you unforgettable.",
+  "Pause. Smile. Then answer. Ten seconds is plenty for a queen.",
+  "Be kind to your pageant sisters today. Kindness is always crowned.",
+  "Pick one thing you love about yourself today and say it out loud.",
+  "Nervous means you care. Let it turn into sparkle.",
+  "You are more than a sash. You are the woman wearing it.",
+  "Walk like you already own the room. Because you do.",
+  "Your voice matters. Let them hear it, slow and clear.",
+  "Celebrate the small wins: you showed up, you practiced, you grew.",
+  "Win or learn — either way, you rise.",
+  "Glow tip: sleep is the best highlighter. Rest tonight, queen.",
+  "Lift another woman today. Watch how high you both go.",
+  "Your smile is your first answer. Lead with it.",
+  "A mother, a leader, a dreamer — and a queen. All at once."
+];
+const WEEK_CHEERS = [
+  "It’s pageant week! Pack snacks, safety pins and your biggest smile.",
+  "Pageant week reminder: hydrate, stretch, and laugh with your sisters.",
+  "Backstage butterflies? Take three slow breaths and own the walk.",
+  "Pageant week: lay out tomorrow’s outfit tonight. Future you says thanks.",
+  "Every rehearsal counts. Every smile counts. You count.",
+  "Finale is close. Trust your practice — you’ve already done the work."
+];
+const SUPPORT_CHEERS = [
+  "Text your queen: “So proud of you — go shine!”",
+  "Make a cheer sign with her name in big sparkly letters.",
+  "Remind her to eat and drink water. Supporters save the day.",
+  "Tell her one thing she does better than anyone you know."
+];
+function inPageantWeek(){ const d=daysToFinale(); return d!==null && d>=0 && d<=7; }
+function cheerPool(){
+  const g=S.game||{};
+  let pool = CHEERS.slice();
+  if(inPageantWeek()) pool = WEEK_CHEERS.concat(WEEK_CHEERS, pool);
+  if(g.role && g.role!=="contestant") pool = SUPPORT_CHEERS.concat(pool);
+  return pool;
+}
+let cheerIdx = null;
+function renderCheer(){
+  const pool=cheerPool(), g=S.game||{};
+  if(cheerIdx===null){ const n=parseInt(today().split("-").join(""),10); cheerIdx = n % pool.length; }
+  const nm = (S.name||"").split(" ")[0];
+  let txt = pool[cheerIdx % pool.length];
+  if(nm && (g.role||"contestant")==="contestant" && txt.startsWith("Hey sister")) txt = txt.replace("Hey sister", "Hey "+nm);
+  $("hCheerTxt").textContent = txt;
+  $("hCheerL").textContent = inPageantWeek() ? "Pageant week cheer" : "Today’s cheer";
+  const role = ROLES.find(r=>r.id===(g.role||"contestant"));
+  const bits = [role.label]; if(g.mode==="real" && g.name) bits.push(g.name); if(g.mode==="real" && g.location) bits.push(g.location);
+  $("hGameTag").textContent = bits.join(" · ");
+}
+$("hCheerNext").onclick=()=>{ const n=cheerPool().length; cheerIdx = (cheerIdx + 1 + Math.floor(Math.random()*(n-1))) % n; renderCheer(); };
+$("hCheerShare").onclick=async ()=>{
+  const text = `${$("hCheerTxt").textContent} 👑\n— sent with PageantRize · pageantrize.com`;
+  if(navigator.share){ try{ await navigator.share({text}); }catch(e){} }
+  else { try{ await navigator.clipboard.writeText(text); toast("Copied — paste it to your sister"); }catch(e){ toast("Couldn’t copy"); } }
+};
+
 /* ---------- boot ---------- */
 applyPath();
 renderWelcome();
@@ -953,7 +1102,7 @@ if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
 /* ---------- updates: always pick up the newest version ---------- */
-const APP_VERSION = 12;
+const APP_VERSION = 13;
 let swReg = null;
 if("serviceWorker" in navigator && location.protocol!=="file:"){
   window.addEventListener("load",()=>{
