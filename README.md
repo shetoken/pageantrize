@@ -7,7 +7,7 @@
 - Crown ladder from Hometown to World, coronation and a shareable crown card
 - Pageant readiness report with a finale countdown
 
-**Install on iPhone:** open the app link in Safari → Share → Add to Home Screen.
+**Live at [pageantrize.com](https://pageantrize.com).** Install on iPhone: open it in Safari → Share → Add to Home Screen.
 
 Judged on answers, voice and poise — never looks. Progress stays on your phone.
 
