@@ -836,29 +836,41 @@ function personaParts(){
   return {p, prof, style, profPhrase, nick, rolesP, w3, from, live, title};
 }
 function bestMoment(cause){ const st=S.story||[]; if(!st.length) return null; return st.map(m=>({m,s:overlap((cause||"")+" "+((P_().roles||[]).join(" ")), m.title+" "+m.text+" "+m.lesson)})).sort((a,b)=>b.s-a.s)[0].m; }
-function personaIntros(){
-  const x=personaParts(), name=S.name||"[Your name]", cause=(x.p.cause||"").trim(), m=bestMoment(cause);
-  const closer = x.style ? x.style.closer : "";
+// Four pillars of a great introduction: who I am · what shaped me · what I do now · my purpose ahead.
+const PILLARS = [
+  ["who", "Who I am", "Name, where you’re from, the roles that define you"],
+  ["journey", "My journey — what shaped me", "One real moment and the lesson it taught you"],
+  ["now", "What I’m doing now", "Your work and impact today"],
+  ["purpose", "My purpose going forward", "Your cause and what you’ll do with the crown"]
+];
+function pillarDrafts(){
+  const x=personaParts(), name=S.name||"[Your name]", cause=(x.p.cause||"").trim(), m=bestMoment(cause), L=crownLinksFor()[0];
   const lesson = m && m.lesson ? " It taught me "+m.lesson.replace(/^(it )?taught me\s*/i,"").replace(/\.$/,"")+"." : "";
-  const momentLine = m ? (sentences(m.text)[0]||m.text) + lesson : "";
+  const who = [`I’m ${name}${x.from?` from ${x.p.from}`:""}${x.live&&x.live!==x.from?`, now living in ${x.p.live}`:""}.`,
+    x.rolesP ? `I’m ${x.rolesP}.` : ""].filter(Boolean).join(" ");
+  const journey = m ? `${m.text.trim()}${lesson}` : L ? `${L[1]} ${L[2]}` : "";
+  const now = x.profPhrase ? `Today I’m ${x.profPhrase}${x.p.nowDoing?`, and ${x.p.nowDoing.replace(/\.$/,"")}`:""}.` : (x.p.nowDoing||"");
+  const purpose = [cause ? `I’m here to champion ${cause}.` : "", L ? L[4] : "", x.style ? x.style.closer : ""].filter(Boolean).join(" ");
+  return {who, journey, now, purpose};
+}
+function pillarsNow(){
+  const d=pillarDrafts(), own=S.pillars||{}, ed=S.pillarsEdited||{}, out={};
+  PILLARS.forEach(([k])=>{ out[k] = ed[k] && (own[k]||"").trim() ? own[k].trim() : d[k]; });
+  return out;
+}
+function personaIntros(){
+  const x=personaParts(), name=S.name||"[Your name]", P=pillarsNow(), cause=(x.p.cause||"").trim();
+  const first = t => sentences(t)[0] || t || "";
   const s10 = `Hi, I’m ${name}${x.from?` from ${x.from}`:""}${x.profPhrase?` — ${x.profPhrase}`:""}${cause?`, here to champion ${cause}`:""}.`;
-  const s30 = [`Good evening! I’m ${name}${x.from?` from ${x.from}`:""}${x.live&&x.live!==x.from?`, now living in ${x.live}`:""}.`,
-    x.profPhrase?`I’m ${x.profPhrase}${x.rolesP?`, and ${x.rolesP}`:""}.`:(x.rolesP?`I’m ${x.rolesP}.`:""),
-    momentLine || (x.w3.length?`People who know me would call me ${x.w3.join(", ").toLowerCase()}.`:""),
-    cause?`I’m here to champion ${cause}.`:"", closer].filter(Boolean).join(" ");
-  const s60 = [`Good evening, judges. My name is ${name}.`,
-    x.from?`I grew up in ${x.p.from}${x.live&&x.live!==x.from?`, and today I call ${x.p.live} home`:""}.`:"",
-    x.profPhrase?`By day I’m ${x.profPhrase}${x.rolesP?` — and at heart I’m ${x.rolesP}`:""}.`:(x.rolesP?`At heart I’m ${x.rolesP}.`:""),
-    m?`${m.text.trim()}${lesson}`:"",
-    x.w3.length?`Three words that describe me: ${x.w3.join(", ").toLowerCase()}.`:"",
-    cause?`The cause closest to my heart is ${cause}, and this crown would give it a bigger stage.`:"",
-    closer].filter(Boolean).join(" ");
+  const s30 = ["Good evening!", P.who, first(P.journey), first(P.now), first(P.purpose)].filter(Boolean).join(" ");
+  const s60 = ["Good evening, judges.", P.who, P.journey, P.now, P.purpose].filter(Boolean).join(" ");
   return [["10-second",s10,10],["30-second",s30,30],["60-second",s60,60]];
 }
 function chipToggle(box, label, on, multi, onClick){ const b=document.createElement("button"); b.className="chip"+(on?" on":""); b.style.cssText="height:38px;font-size:13px;padding:0 12px"; b.textContent=label; b.onclick=onClick; box.appendChild(b); }
 function renderPersonaCard(){
   const x=personaParts();
-  $("psStyleName").textContent = x.style ? x.style.name.toUpperCase() : "YOUR PAGEANT PERSONA";
+  $("psStyleName").textContent = x.p.sig ? x.p.sig.toUpperCase() : x.style ? x.style.name.toUpperCase() : "YOUR PAGEANT PERSONA";
+  renderCrownLinks(); renderSignature();
   $("psTitle").textContent = S.name ? `${S.name}` : "Your name";
   $("psTag").textContent = x.title ? x.title : "Pick what you do and your pageant style below";
   const facts=[x.profPhrase&&x.profPhrase.replace(/^./,c=>c.toUpperCase()), x.rolesP&&x.rolesP.replace(/^./,c=>c.toUpperCase()), x.p.cause&&("Platform: "+x.p.cause), x.style&&("Superpower: "+x.style.superpower)].filter(Boolean);
@@ -886,12 +898,15 @@ async function openPersona(){
   $("psFrom").value=p.from||""; $("psLive").value=p.live||""; $("psProfOwn").value=p.profOwn||""; $("psCause").value=p.cause||""; $("psWordsIn").value=p.words||"";
   const pb=$("psProf"); pb.innerHTML=""; PL.professions.forEach(pr=>chipToggle(pb, pr.label, p.prof===pr.id, false, ()=>{ p.prof = p.prof===pr.id ? "" : pr.id; [...pb.children].forEach(c=>c.classList.toggle("on", PL.professions.find(z=>z.label===c.textContent).id===p.prof)); renderPersonaCard(); }));
   const rb=$("psRoles"); rb.innerHTML=""; PL.roles.forEach(r=>chipToggle(rb, r, (p.roles||[]).includes(r), true, (e)=>{ p.roles=p.roles||[]; const i=p.roles.indexOf(r); if(i>=0) p.roles.splice(i,1); else p.roles.push(r); e.currentTarget.classList.toggle("on"); renderPersonaCard(); }));
+  const cb=$("psCauseIdeas"); if(cb){ cb.innerHTML=""; (PL.causes||[]).forEach(([label,cause])=>{ const c=document.createElement("button"); c.type="button"; c.className="chip"+(p.cause===cause?" on":""); c.style.cssText="height:auto;min-height:34px;padding:6px 10px;font-size:12px;text-align:left;line-height:1.3"; c.textContent=label;
+    c.onclick=()=>{ p.cause=cause; $("psCause").value=cause; [...cb.children].forEach(b=>b.classList.toggle("on", b===c)); renderPersonaCard(); }; cb.appendChild(c); }); }
   const sb=$("psStyles"); sb.innerHTML="";
   PL.styles.forEach(s=>{ const b=document.createElement("button"); b.className="card"; b.style.cssText=`text-align:left;display:flex;gap:12px;align-items:center;padding:12px;width:100%;color:var(--ink);${p.style===s.id?"border:2px solid "+s.color+";background:#FBF6FF":""}`;
     b.innerHTML=`<span style="width:14px;height:14px;border-radius:50%;flex-shrink:0;background:${s.color}"></span><span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15px"></b><span class="muted" style="font-size:13px"></span></span>`;
     b.querySelector("b").textContent=s.name; b.querySelector(".muted").textContent=s.tagline;
     b.onclick=()=>{ p.style = p.style===s.id ? "" : s.id; openPersonaStyles(); renderPersonaCard(); };
     sb.appendChild(b); });
+  renderFavorites();
   await loadPersonaPhoto(); renderPersonaCard(); show("persona");
 }
 function openPersonaStyles(){ const p=P_(); [...$("psStyles").children].forEach((b,i)=>{ const s=PL.styles[i]; b.style.border = p.style===s.id ? "2px solid "+s.color : ""; b.style.background = p.style===s.id ? "#FBF6FF" : ""; }); }
@@ -1473,6 +1488,7 @@ function renderPrIntro(){
   $("prIntroInfo").textContent = st ? `Built from your persona and ${st} story moment${st===1?"":"s"}. Edit the words until they sound like you, then record them.`
     : "Add 2–3 key moments from your life and your intro will be built from your real story. Edit freely — it’s yours.";
   if(!hasP) $("prIntroInfo").textContent += " Tip: set up your persona too (what you do, where you’re from, your cause).";
+  renderPillars();
   const box=$("prIntroList"); box.innerHTML="";
   [[10,"10-second"],[30,"30-second"],[60,"60-second"]].forEach(([secs,label])=>{
     const key="intro"+secs, d=document.createElement("div"); d.className="card"; d.style.cssText="display:flex;flex-direction:column;gap:8px";
@@ -1488,6 +1504,26 @@ function renderPrIntro(){
     pl.style.display = recKeysCache.has(key) ? "" : "none"; pl.onclick=()=>playRec(key);
     box.appendChild(d);
   });
+}
+function renderPillars(){
+  const box=$("prPillars"); if(!box) return; box.innerHTML="";
+  const d=pillarDrafts(), P=pillarsNow(); S.pillars=S.pillars||{}; S.pillarsEdited=S.pillarsEdited||{};
+  PILLARS.forEach(([k,label,hint],i)=>{
+    const w=document.createElement("div"); w.style.cssText="display:flex;flex-direction:column;gap:4px";
+    w.innerHTML=`<div class="row between"><b style="font-size:14px;color:var(--royal)"></b><button class="chip" type="button" style="height:28px;font-size:11px;padding:0 8px;display:none">↻ Use my story</button></div><span class="muted" style="font-size:12px"></span><textarea rows="2" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:10px;font:500 14px/1.45 Inter,sans-serif;resize:vertical"></textarea>`;
+    w.querySelector("b").textContent=`${i+1}. ${label}`; w.querySelector(".muted").textContent=hint;
+    const ta=w.querySelector("textarea"), rs=w.querySelector("button");
+    ta.value=P[k]; ta.placeholder = k==="journey" ? "Add a story moment and it will appear here" : hint;
+    rs.style.display = S.pillarsEdited[k] ? "" : "none";
+    ta.oninput=()=>{ S.pillars[k]=ta.value; S.pillarsEdited[k]=1; rs.style.display=""; clearTimeout(ta._t); ta._t=setTimeout(save,600); };
+    ta.onchange=()=>{ save(); refreshIntroDrafts(); };
+    rs.onclick=()=>{ delete S.pillarsEdited[k]; delete S.pillars[k]; save(); renderPrIntro(); };
+    box.appendChild(w);
+  });
+}
+function refreshIntroDrafts(){
+  ensureIntros(false);
+  [...$("prIntroList").querySelectorAll("textarea")].forEach((ta,i)=>{ const secs=[10,30,60][i]; if(!(S.introsEdited||{})[secs]){ ta.value=S.intros[secs]; ta.dispatchEvent(new Event("input")); S.introsEdited[secs]=0; } });
 }
 $("prRebuild").onclick=()=>{ if(!confirm("Replace all three intros with fresh drafts from your persona and story?")) return; ensureIntros(true); save(); renderPrIntro(); toast("Rebuilt from your story"); };
 $("prAddMoment").onclick=()=>{ show("me"); const d=$("mStoryAdd"); if(d){ d.open=true; setTimeout(()=>d.scrollIntoView({behavior:"smooth",block:"center"}),200); } };
@@ -1507,7 +1543,16 @@ function renderPackCard(){
   if(S.pack && S.pack.segments){
     const all=packQs(), done=all.filter(x=>bankText(x.q)).length;
     c.innerHTML=`<span class="label" style="color:#E3C76A">My private question bank</span><b class="serif" style="font-size:18px"></b><span style="font-size:13px;opacity:.9"></span><div style="height:8px;border-radius:4px;background:rgba(255,255,255,.18)"><div style="height:8px;border-radius:4px;background:#D4AF37;width:0"></div></div>`;
-    c.children[1].textContent=`${done} of ${all.length} answers prepared`; c.children[2].textContent=`${S.pack.segments.length} segments · tap a segment to see what the judges want to learn`;
+    const left=all.length-done;
+    c.children[1].textContent = left ? `${done} prepared · ${left} to go` : `All ${all.length} answers prepared 👑`;
+    c.children[2].textContent=`${all.length} questions in ${S.pack.segments.length} segments · tap a segment to see what the judges want to learn`;
+    if(left){ const nb=document.createElement("button"); nb.className="btn gold"; nb.style.cssText="height:44px;font-size:15px"; nb.textContent="Next question to prepare →"; nb.onclick=prJumpNext; c.appendChild(nb); }
+    if((S.pack.formulas||[]).length){ const fd=document.createElement("details"); fd.style.cssText="background:rgba(255,255,255,.08);border-radius:12px;padding:10px 12px";
+      fd.innerHTML=`<summary style="cursor:pointer;font-weight:700;font-size:14px">Answer formulas from my classes</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div>`;
+      S.pack.formulas.forEach(f=>{ const r=document.createElement("div"); r.style.cssText="font-size:13px;line-height:1.45"; r.innerHTML="<b style='color:#F1D886'></b> "; r.firstChild.textContent=f.k+":"; r.append(f.d); fd.lastElementChild.appendChild(r); });
+      c.appendChild(fd); }
+    const up=document.createElement("label"); up.style.cssText="font-size:12px;opacity:.8;text-decoration:underline;cursor:pointer;align-self:flex-start"; up.textContent="Load an updated pack file";
+    const fi=document.createElement("input"); fi.type="file"; fi.accept=".json,application/json"; fi.style.display="none"; fi.onchange=prLoadPack; up.appendChild(fi); c.appendChild(up);
     c.children[3].firstElementChild.style.width=Math.round(done/Math.max(1,all.length)*100)+"%";
   } else {
     c.innerHTML=`<span class="label" style="color:#E3C76A">Your pageant’s own questions</span><span style="font-size:14px;line-height:1.45">Have a private question bank from your pageant or class? Load it here. It’s saved only to your own account, never shared.</span><label class="btn gold" style="height:46px;cursor:pointer;font-size:15px">Load my private prep pack<input type="file" id="prPackFile" accept=".json,application/json" style="display:none"></label>`;
@@ -1518,7 +1563,8 @@ async function prLoadPack(ev){
   const f=ev.target.files[0]; ev.target.value=""; if(!f) return;
   try{ const p=JSON.parse(await f.text()); if(!p || !Array.isArray(p.segments) || !p.segments.length) throw 0;
     S.pack={v:p.v||1, name:String(p.name||"My prep pack").slice(0,80),
-      segments:p.segments.slice(0,20).map(s=>({name:String(s.name||"").slice(0,90), judges:String(s.judges||"").slice(0,200), tip:String(s.tip||"").slice(0,300), qs:(s.qs||[]).slice(0,40).map(q=>String(q).slice(0,240))})),
+      segments:p.segments.slice(0,20).map(s=>({name:String(s.name||"").slice(0,90), judges:String(s.judges||"").slice(0,200), tip:String(s.tip||"").slice(0,300), orient:String(s.orient||"").slice(0,700), qs:(s.qs||[]).slice(0,40).map(q=>String(q).slice(0,240)), tips:(s.tips||[]).slice(0,40).map(t=>String(t||"").slice(0,300))})),
+      formulas:(p.formulas||[]).slice(0,12).map(f=>({k:String(f.k||"").slice(0,40), d:String(f.d||"").slice(0,300)})),
       packing:(p.packing||[]).slice(0,12).map(b=>({bag:String(b.bag||"").slice(0,60), note:String(b.note||"").slice(0,200), items:(b.items||[]).slice(0,60).map(x=>String(x).slice(0,240))})),
       hero:(p.hero||[]).slice(0,6), pillars:(p.pillars||[]).slice(0,6)};
     prSource="pack"; save(); renderPrQA(); toast("Your private prep pack is loaded 👑");
@@ -1534,6 +1580,7 @@ function qRow(item){
   d.className="card"; d.style.cssText="padding:10px 14px";
   d.innerHTML=`<summary style="cursor:pointer;display:flex;gap:8px;align-items:flex-start;list-style:none"><span style="font-size:14px;font-weight:600;flex:1;line-height:1.4"></span><span style="font-size:12px;white-space:nowrap"></span></summary>
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+      <div class="qtip" style="display:none;font-size:13px;line-height:1.45;color:var(--royal);background:var(--lav);border-radius:10px;padding:8px 10px"></div>
       <textarea rows="4" placeholder="Point → reason or story → close. 10–15 seconds (about 30–40 words)." style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px/1.5 Inter,sans-serif;resize:vertical"></textarea>
       <div class="hint"></div>
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="chip on" style="height:36px;font-size:13px">Save</button><button class="chip" style="height:36px;font-size:13px">Coach me</button><button class="chip" style="height:36px;font-size:13px">🎙 Record</button><button class="chip" style="height:36px;font-size:13px">▶ My voice</button></div>
@@ -1541,7 +1588,8 @@ function qRow(item){
     </div>`;
   const [qs, badge]=d.querySelector("summary").children, ta=d.querySelector("textarea"), hint=d.querySelector(".hint"), meta=d.querySelector(".muted");
   const [sv,co,rc,pl]=d.querySelectorAll("button");
-  qs.textContent=q; ta.value=txt;
+  qs.textContent=q; ta.value=txt; d.dataset.q=q;
+  if(item.tip){ const qt=d.querySelector(".qtip"); qt.style.display=""; qt.textContent="💡 "+item.tip; }
   const badgeUpd=()=>{ const has=!!bankText(q), r=recKeysCache.has(key); badge.textContent=(has?"✓":"")+(r?" 🎙":""); badge.style.color=has?"#2F6B4F":"#8A6A10"; };
   const metaUpd=()=>{ const n=wc(ta.value), est=Math.round(n/2.5); meta.textContent = n ? `${n} words · about ${est} s${est>18?" — aim for 10–15 s":""}` : ""; };
   badgeUpd(); metaUpd(); ta.oninput=metaUpd;
@@ -1565,11 +1613,12 @@ function renderPrQA(){
       const done=s.qs.filter(q=>bankText(q)).length, seg=document.createElement("details"); seg.className="card"; seg.style.cssText="padding:12px 14px;display:flex;flex-direction:column";
       seg.innerHTML=`<summary style="cursor:pointer;list-style:none;display:flex;flex-direction:column;gap:4px"><div class="row between"><b style="font-size:15px;line-height:1.35"></b><span style="font-size:12px;font-weight:700;color:#8A6A10;white-space:nowrap"></span></div><span class="muted" style="font-size:13px;line-height:1.4"></span></summary>
         <div class="card soft" style="margin-top:10px;display:flex;flex-direction:column;gap:4px"><span class="label">How to shine</span><span style="font-size:14px;line-height:1.45;color:var(--royal)"></span></div><div class="qs" style="display:flex;flex-direction:column;gap:8px;margin-top:10px"></div>`;
-      seg.querySelector("b").textContent=`${i+1}. ${s.name}`; seg.querySelector("summary span[style*='8A6A10']").textContent=`${done}/${s.qs.length}`;
+      seg.querySelector("b").textContent=`${i+1}. ${s.name}`; seg.querySelector("summary span[style*='8A6A10']").textContent = done>=s.qs.length ? `✓ ${done}/${s.qs.length}` : `${done}/${s.qs.length} · ${s.qs.length-done} to go`;
       seg.querySelector("summary .muted").textContent="Judges want to learn: "+s.judges;
-      seg.querySelector(".card.soft span:last-child").textContent=s.tip||"Answer in 10–15 seconds: point, one reason or story, close.";
-      if(!s.tip) seg.querySelector(".card.soft").style.display="none";
-      let filled=false; seg.addEventListener("toggle",()=>{ if(seg.open && !filled){ filled=true; const qb=seg.querySelector(".qs"); s.qs.forEach(q=>qb.appendChild(qRow({q,cat:s.name}))); } });
+      seg.querySelector(".card.soft span:last-child").textContent=s.orient||s.tip||"";
+      if(!s.orient && !s.tip) seg.querySelector(".card.soft").style.display="none";
+      seg.dataset.seg=i;
+      let filled=false; seg.addEventListener("toggle",()=>{ if(seg.open && !filled){ filled=true; const qb=seg.querySelector(".qs"); s.qs.forEach((q,j)=>qb.appendChild(qRow({q,cat:s.name,tip:(s.tips||[])[j]||""}))); } });
       box.appendChild(seg);
     });
     return;
@@ -1579,6 +1628,15 @@ function renderPrQA(){
   if(!items.length){ box.innerHTML=`<div class="muted" style="font-size:14px">${prSource==="own"?"Add questions from your class or pageant below.":"Nothing here yet — open a question, write your answer and tap Save."}</div>`; return; }
   let cat=null;
   items.forEach(it=>{ if(prSource==="app" && it.cat!==cat){ cat=it.cat; const h=document.createElement("div"); h.className="label"; h.style.marginTop="4px"; h.textContent=cat; box.appendChild(h); } box.appendChild(qRow(it)); });
+}
+function prJumpNext(){
+  const segs=S.pack.segments; let si=-1, q=null;
+  for(let i=0;i<segs.length && si<0;i++){ const f=segs[i].qs.find(x=>!bankText(x)); if(f){ si=i; q=f; } }
+  if(si<0) return;
+  prSource="pack"; renderPrQA();
+  const seg=document.querySelector(`#prQList details[data-seg="${si}"]`); if(!seg) return;
+  seg.open=true;
+  setTimeout(()=>{ const row=[...seg.querySelectorAll(".qs details")].find(d=>d.dataset.q===q); if(row){ row.open=true; row.scrollIntoView({behavior:"smooth",block:"center"}); setTimeout(()=>row.querySelector("textarea").focus(),400); } },60);
 }
 $("prOwnAdd").onclick=()=>{ const q=$("prOwnQ").value.trim(); if(!q){ toast("Type a question"); return; } S.myQs=S.myQs||[]; if(!S.myQs.includes(q)) S.myQs.push(q.slice(0,160)); $("prOwnQ").value=""; save(); prSource="own"; renderPrQA(); toast("Question added"); };
 
@@ -1649,6 +1707,208 @@ function renderPackList(){
 $("hPrep").onclick=()=>openPrep();
 $("mPrep").onclick=()=>openPrep();
 
+/* ---------- detect my persona from my story (on the phone, by clues in my own words) ---------- */
+const DETECT = {
+  prof: {
+    ai:/\b(ai|a\.i\.|artificial intelligence|machine learning|data scien\w*|llms?|generative)\b/g,
+    doctor:/\b(doctor|physician|surgeon|medical school|my patients|clinic|hospital)\b/g,
+    nurse:/\b(nurse|nursing)\b/g,
+    founder:/\b(found(ed|er|ing)|co-?founder|entrepreneur\w*|start(ed)? (my own|a) (business|company|brand)|my (own )?(company|brand|business|startup)|startup|ceo)\b/g,
+    tech:/\b(software|engineer\w*|developer|coding|programm\w*|tech(nology)?|product manager|it company)\b/g,
+    teacher:/\b(teach(er|ing)?|professor|lecturer|tutor\w*|educator|my students)\b/g,
+    lawyer:/\b(lawyer|attorney|law firm|legal|court)\b/g,
+    finance:/\b(financ\w*|banker|banking|accountant|investment\w*|cpa|chartered)\b/g,
+    scientist:/\b(scientist|research(er)?|laborator\w*|phd)\b/g,
+    artist:/\b(artist|paint(er|ing)|musician|singer|danc(er|ing)|author|poet|creative)\b/g,
+    designer:/\b(designer|fashion|stylist|boutique)\b/g,
+    fitness:/\b(fitness|yoga|wellness|gym|personal trainer|marathon|nutrition\w*)\b/g,
+    pilot:/\b(pilot|cabin crew|flight attendant|airline|aviation)\b/g,
+    social:/\b(ngo|non-?profit|social work\w*|charity|foundation for)\b/g,
+    homemaker:/\b(homemaker|stay[- ]at[- ]home|housewife|home maker)\b/g,
+    student:/\b(student|career break|back to work|returning to work|going back to college)\b/g
+  },
+  roles: {
+    "Mother":/\b(my (son|daughter|sons|daughters|kids|children|child|baby|boys|girls|twins)|motherhood|became a mo(m|ther)|being a mo(m|ther)|as a mo(m|ther)|pregnan\w*|mom of)\b/g,
+    "Wife":/\b(my husband|married|marriage|wedding|wife)\b/g,
+    "Daughter":/\b(my (father|dad|papa|parents)|my mother|my mom|daughter of)\b/g,
+    "Caregiver":/\b(car(ed|ing) for|caregiver|looked after|took care of)\b/g,
+    "Community leader":/\b(community|organi[sz]ed|i led|leading a|president of|chapter|association)\b/g,
+    "Immigrant / global citizen":/\b(moved to|immigra\w*|new country|abroad|relocated|left india|left home|visa|another country)\b/g,
+    "Comeback queen":/\b(start(ed|ing)? over|from scratch|from zero|rebuil\w*|comeback|bounced back|second chance)\b/g,
+    "Lifelong learner":/\b(learn(ed|ing|t)|course|degree|certification|studied|master'?s)\b/g,
+    "Volunteer":/\b(volunteer\w*|donat\w*|charity|ngo|give back|giving back)\b/g,
+    "Fur mom":/\bmy (dog|dogs|cat|cats|puppy|pet|pets)\b/g
+  },
+  style: {
+    diva:/\b(glam\w*|bold|spotlight|stage|perform\w*|fierce|sparkle|own the room)\b/g,
+    grace:/\b(calm|grace\w*|patien\w*|quiet|elegan\w*|composed|gentle)\b/g,
+    trail:/\b(first (woman|one|girl|in my family)|pioneer\w*|found(ed|er)|built|launched|broke|barriers|only woman)\b/g,
+    nurture:/\b(car(e|ing)|help(ed|ing)? (others|people|women|girls)|mentor\w*|support\w*|nurtur\w*)\b/g,
+    warrior:/\b(cancer|illness|surviv\w*|fought|fight|abuse|loss|lost my|grief|divorce|struggl\w*|hardest|depression)\b/g,
+    philan:/\b(charity|ngo|donat\w*|volunteer\w*|underprivileged|give back|giving back|foundation)\b/g,
+    story:/\b(story|stories|writing|author|blog\w*|podcast)\b/g,
+    scholar:/\b(stud(y|ied|ying)|research|degree|phd|books?|scholar\w*|topper|university)\b/g,
+    icon:/\b(fashion|style|stylist|wardrobe|designer|outfits?)\b/g,
+    ambassador:/\b(moved to|countries|cultur\w*|travel\w*|global|abroad|roots|heritage|two worlds)\b/g,
+    comeback:/\b(start(ed|ing)? over|from scratch|from zero|rebuil\w*|second chance|comeback|never too late|again)\b/g
+  },
+  cause: [
+    [/\b(women in tech|girls in tech|coding for girls|stem)\b/g, "women and girls in tech"],
+    [/\b(financial(ly)? independen\w*|money|savings|financial literacy)\b/g, "financial independence for women"],
+    [/\b(mental health|depression|anxiety|therapy|burnout)\b/g, "mental health awareness"],
+    [/\b(girls?'? education|education for girls|school for|literacy)\b/g, "education for girls"],
+    [/\b(domestic violence|abuse)\b/g, "supporting survivors of domestic violence"],
+    [/\b(cancer)\b/g, "cancer awareness and early detection"],
+    [/\b(environment|climate|sustainab\w*|plastic)\b/g, "sustainable living"],
+    [/\b(elderly|old age|senior citizens|elder care)\b/g, "dignity for the elderly"],
+    [/\b(mothers?|motherhood|new moms)\b/g, "supporting mothers who chase their dreams"],
+    [/\b(women|empower\w*)\b/g, "women’s empowerment"]
+  ]
+};
+function storyCorpus(){
+  const parts=[]; (S.story||[]).forEach(m=>parts.push(m.title, m.text, m.lesson));
+  (S.diary||[]).forEach(e=>parts.push(e.what, e.well));
+  return parts.filter(Boolean).join(". ");
+}
+function countRe(text, re){ return (text.match(re)||[]).length; }
+function placeAfter(text, re){ const m=text.match(re); if(!m) return ""; return m[1].replace(/[.,;!]+$/,"").split(/\s+(?:and|where|when|with|to|for|in \d)/)[0].trim().slice(0,40); }
+function detectPersona(){
+  const raw=storyCorpus(); if(!raw.trim()) return null;
+  const t=raw.toLowerCase(), out={};
+  const rank=(map)=>Object.entries(map).map(([k,re])=>[k,countRe(t,re)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+  const prof=rank(DETECT.prof).map(([k,n])=>[k, k==="tech"||k==="student" ? n*0.5 : n]).sort((a,b)=>b[1]-a[1]);
+  if(prof.length>1 && prof[0][0]==="tech" && prof.some(x=>x[0]==="ai")){ const ai=prof.find(x=>x[0]==="ai"); prof.splice(prof.indexOf(ai),1); prof.unshift(ai); }   // "AI engineer" is more specific than "tech"
+  if(prof.length){ out.prof=prof[0][0]; if(prof[1] && prof[1][1]>=prof[0][1]) out.prof2=prof[1][0]; }
+  out.roles=rank(DETECT.roles).map(x=>x[0]).slice(0,4);
+  const st=rank(DETECT.style); if(st.length){ out.style=st[0][0]; if(st[1]) out.style2=st[1][0]; }
+  const causes=DETECT.cause.map(([re,label])=>[label,countRe(t,re)]).filter(x=>x[1]>0);
+  if(causes.length) out.cause=causes[0][0];   // the list runs from specific to general
+  const NAME="([A-Z][\\w'’-]+(?:,? [A-Z][\\w'’-]+){0,2})";
+  out.from=placeAfter(raw, new RegExp("\\b(?:grew up in|born (?:and raised )?in|raised in|I(?:'|’)?m from|I am from|hail from|my hometown(?: is)?,?)\\s+"+NAME));
+  out.live=placeAfter(raw, new RegExp("\\b(?:moved to|live in|living in|settled in|relocated to|based in|now call)\\s+"+NAME));
+  const sty=out.style && PL.styles.find(s=>s.id===out.style); if(sty) out.words=sty.words.join(", ");
+  return out;
+}
+function renderDetect(){
+  const box=$("psDetect"), d=detectPersona();
+  if(!d){ box.style.display="flex"; box.innerHTML=`<span style="font-size:14px;line-height:1.45">Add 2–3 key moments from your life first — then I can read your persona from your story.</span><button class="btn primary" style="height:44px">+ Add a story moment</button>`;
+    box.querySelector("button").onclick=()=>{ show("me"); const m=$("mStoryAdd"); if(m){ m.open=true; setTimeout(()=>m.scrollIntoView({behavior:"smooth",block:"center"}),200); } }; return; }
+  const p=P_(), rows=[];
+  const prof=d.prof && PL.professions.find(x=>x.id===d.prof), prof2=d.prof2 && PL.professions.find(x=>x.id===d.prof2);
+  if(prof) rows.push(["prof", "What you do", prof.label+(prof2?` (or ${prof2.label})`:""), d.prof]);
+  if(d.roles.length) rows.push(["roles", "Who you are", d.roles.join(", "), d.roles]);
+  const s1=d.style && PL.styles.find(x=>x.id===d.style), s2=d.style2 && PL.styles.find(x=>x.id===d.style2);
+  if(s1) rows.push(["style", "Your pageant style", s1.name+(s2?` — with a touch of ${s2.name.replace(/^The /,"")}`:""), d.style]);
+  if(d.from) rows.push(["from", "Where you’re from", d.from, d.from]);
+  if(d.live) rows.push(["live", "Where you live", d.live, d.live]);
+  if(d.cause) rows.push(["cause", "A platform that fits", d.cause, d.cause]);
+  if(d.words) rows.push(["words", "Your three words", d.words, d.words]);
+  box.style.display="flex";
+  if(!rows.length){ box.innerHTML=`<span style="font-size:14px;line-height:1.45">I couldn’t find enough clues yet. Add a moment about your work, your family or a turning point — the more you share, the better I can read you.</span>`; return; }
+  box.innerHTML=`<span class="label">✨ What your story says about you</span><div class="rows" style="display:flex;flex-direction:column;gap:8px"></div><div class="row" style="gap:8px"><button class="btn primary" style="flex:1;height:46px">Use these</button><button class="btn outline" style="flex:.6;height:46px;font-size:15px">Close</button></div><span class="muted" style="font-size:12px">Read from your story on this phone. Untick anything that isn’t you.</span>`;
+  const rb=box.querySelector(".rows");
+  rows.forEach(r=>{ const l=document.createElement("label"); l.className="row"; l.style.cssText="gap:10px;align-items:flex-start;font-size:14px;line-height:1.4";
+    l.innerHTML=`<input type="checkbox" checked style="width:20px;height:20px;flex-shrink:0;margin-top:1px"><span><span class="muted" style="font-size:12px;display:block"></span><b></b></span>`;
+    l.querySelector(".muted").textContent=r[1]; l.querySelector("b").textContent=r[2]; l.dataset.k=r[0]; rb.appendChild(l); r.el=l; });
+  const [use, close]=box.querySelectorAll(".row > button");
+  close.onclick=()=>{ box.style.display="none"; };
+  use.onclick=()=>{
+    rows.forEach(r=>{ if(!r.el.querySelector("input").checked) return;
+      if(r[0]==="prof"){ p.prof=r[3]; } else if(r[0]==="roles"){ p.roles=[...new Set([...(p.roles||[]), ...r[3]])]; }
+      else if(r[0]==="style"){ p.style=r[3]; } else p[r[0]]=r[3]; });
+    save(); box.style.display="none"; openPersona(); toast("Persona updated from your story 👑");
+    setTimeout(()=>$("psCard").scrollIntoView({behavior:"smooth",block:"start"}),300);
+  };
+  box.scrollIntoView({behavior:"smooth", block:"center"});
+}
+$("psDetectBtn").onclick=renderDetect;
+$("prDetect").onclick=()=>{ openPersona().then(()=>setTimeout(renderDetect,250)); };
+
+/* ---------- my story → what it made me → why it serves the crown; favorites that tell my story ---------- */
+function crownLinksFor(){
+  const p=P_(), L=PL.crownLinks||{prof:{},roles:{}}, out=[];
+  if(p.prof && L.prof[p.prof]){ const pr=PL.professions.find(x=>x.id===p.prof); out.push([pr?pr.label:"My work", ...L.prof[p.prof]]); }
+  (p.roles||[]).forEach(r=>{ if(L.roles[r]) out.push([r, ...L.roles[r]]); });
+  return out;
+}
+function renderCrownLinks(){
+  const box=$("psCrownLinks"); if(!box) return; box.innerHTML="";
+  const links=crownLinksFor();
+  if(!links.length){ box.innerHTML=`<span class="muted" style="font-size:13px">Pick what you do and who you are above (or tap ✨ Detect) — each one becomes a line that connects your story to the crown.</span>`; return; }
+  links.forEach(([label,tough,makes,crown,msg])=>{
+    const d=document.createElement("details"); d.style.cssText="border:1px solid var(--line);border-radius:14px;padding:10px 12px";
+    d.innerHTML=`<summary style="cursor:pointer;font-weight:700;font-size:14px;color:var(--royal)"></summary>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;font-size:14px;line-height:1.45">
+        <div><span class="label" style="font-size:10px">My story</span><div></div></div>
+        <div><span class="label" style="font-size:10px">What it made me</span><div></div></div>
+        <div><span class="label" style="font-size:10px">Why it adds value to the crown</span><div></div></div>
+        <div class="card soft" style="padding:10px 12px"><span class="label" style="font-size:10px">Line for my pageant message</span><b class="serif" style="display:block;font-size:16px;color:var(--royal);margin-top:2px"></b></div>
+        <div class="row" style="gap:8px"><button class="chip" style="height:36px;font-size:13px">Copy</button><button class="chip on" style="height:36px;font-size:13px">Practice</button></div>
+      </div>`;
+    d.querySelector("summary").textContent=label;
+    const parts=d.querySelectorAll("div > div > div:not(.row)");
+    const cells=d.querySelectorAll(":scope > div > div > div");
+    cells[0].textContent=tough; cells[1].textContent=makes; cells[2].textContent=crown;
+    d.querySelector("b").textContent=msg;
+    const [cp,pr]=d.querySelectorAll("button");
+    const full=`${tough} ${makes} ${msg}`;
+    cp.onclick=async()=>{ try{ await navigator.clipboard.writeText(full); toast("Copied"); }catch(e){ toast("Couldn’t copy"); } };
+    pr.onclick=()=>{ save(); openCoach("Tell us how your journey makes you the right woman for this crown.", "Crown story", full); };
+    box.appendChild(d);
+  });
+}
+function regionOf(from){ const f=String(from||"").toLowerCase();
+  if(/kolkata|calcutta|bengal|howrah|siliguri|durgapur|asansol/.test(f)) return "Bengal";
+  if(/mumbai|pune|nagpur|maharashtra/.test(f)) return "Maratha"; if(/punjab|amritsar|ludhiana|chandigarh/.test(f)) return "Punjab";
+  if(/chennai|tamil|madurai|coimbatore/.test(f)) return "Tamil"; if(/kerala|kochi|trivandrum/.test(f)) return "Kerala";
+  if(/rajasthan|jaipur|udaipur|jodhpur/.test(f)) return "Rajput"; if(/hyderabad|telangana|andhra/.test(f)) return "Deccan";
+  if(/delhi/.test(f)) return "Delhi"; if(/gujarat|ahmedabad|surat|baroda|vadodara/.test(f)) return "Gujarati";
+  return city(from); }
+function favAnswer(kind){
+  const p=P_(), fav=p.fav||{}, name=fav[kind]; if(!name) return "";
+  const list=(PL.favorites||{})[kind]||[], hit=list.find(x=>x[0]===name), meaning=hit?hit[1]:"";
+  const x=personaParts(), why=(fav[kind+"Why"]||"").trim();
+  const opener = why ? why.replace(/\.$/,"")+"." : x.from ? `Growing up in ${x.from}, I learned to be ${(x.w3[0]||"strong").toLowerCase()} and ${(x.w3[1]||"kind").toLowerCase()}.` : x.w3.length ? `People who know me would call me ${x.w3.slice(0,2).join(" and ").toLowerCase()}.` : "";
+  const nm = name.replace(/ \(.*\)$/,""), nmLow = /\s/.test(nm) ? nm : nm.toLowerCase();
+  const mid = meaning ? (kind==="color" ? ` To me it means ${meaning}.` : ` The ${nmLow} reminds me of myself — ${meaning}.`) : "";
+  const close = kind==="color" ? ` That’s why my favorite color is ${name.toLowerCase()}.` : ` That’s why my favorite ${kind} is the ${nmLow}.`;
+  return (opener+mid+close).trim();
+}
+function renderFavorites(){
+  const box=$("psFavs"); if(!box) return; box.innerHTML="";
+  const p=P_(); p.fav=p.fav||{};
+  [["animal","Favorite animal"],["color","Favorite color"],["flower","Favorite flower"]].forEach(([kind,label])=>{
+    const wrap=document.createElement("div"); wrap.style.cssText="display:flex;flex-direction:column;gap:8px;border-top:1px solid #F0E8F5;padding-top:10px";
+    wrap.innerHTML=`<span class="label"></span><div class="chips"></div><input type="text" maxlength="120"><p style="margin:0;font-size:14px;line-height:1.5;color:var(--royal);display:none"></p><div class="row" style="gap:8px;display:none"><button class="chip on" style="height:36px;font-size:13px">Practice this answer</button></div>`;
+    wrap.querySelector(".label").textContent=label;
+    const chips=wrap.querySelector(".chips"), why=wrap.querySelector("input"), ans=wrap.querySelector("p"), row=wrap.querySelector(".row");
+    why.placeholder=`Why is it you? (optional) e.g. ${kind==="animal"?"I protect the people I love fiercely":kind==="color"?"I wore it the day I felt most confident":"my grandmother planted them in our courtyard"}`;
+    why.value=p.fav[kind+"Why"]||"";
+    const upd=()=>{ const a=favAnswer(kind); ans.textContent=a; ans.style.display=a?"":"none"; row.style.display=a?"flex":"none"; renderSignature(); };
+    (PL.favorites[kind]||[]).forEach(([name])=>{ const c=document.createElement("button"); c.type="button"; c.className="chip"+(p.fav[kind]===name?" on":""); c.style.cssText="height:34px;font-size:12px;padding:0 10px"; c.textContent=name;
+      c.onclick=()=>{ p.fav[kind] = p.fav[kind]===name ? "" : name; [...chips.children].forEach(b=>b.classList.toggle("on", b.textContent===p.fav[kind])); upd(); renderPersonaCard(); }; chips.appendChild(c); });
+    why.oninput=()=>{ p.fav[kind+"Why"]=why.value; upd(); };
+    row.querySelector("button").onclick=()=>{ save(); openCoach(`What is your favorite ${kind}?`, "Favorites", favAnswer(kind)); };
+    upd(); box.appendChild(wrap);
+  });
+}
+function signatureIdea(){
+  const p=P_(), fav=p.fav||{}, a=(PL.favorites.animal||[]).find(x=>x[0]===fav.animal), fl=fav.flower, x=personaParts();
+  const region=regionOf(x.p.from);
+  if(a) return `The ${region?region+" ":""}${a[2]}`.trim();
+  if(fl) return `The ${region?region+" ":""}${fl.replace(/ \(.*\)$/,"")} Queen`;
+  if(x.style) return x.style.name;
+  return "";
+}
+function renderSignature(){
+  const inp=$("psSig"), sug=$("psSigIdea"); if(!inp) return;
+  const p=P_(), idea=signatureIdea();
+  if(document.activeElement!==inp) inp.value=p.sig||"";
+  sug.style.display = idea && idea!==p.sig ? "" : "none"; sug.textContent = idea ? `Use “${idea}”` : "";
+  sug.onclick=()=>{ p.sig=idea; inp.value=idea; renderSignature(); renderPersonaCard(); };
+}
+$("psSig").oninput=()=>{ P_().sig=$("psSig").value.trim().slice(0,40); renderPersonaCard(); };
+
 /* ---------- boot ---------- */
 applyPath();
 renderWelcome();
@@ -1656,7 +1916,7 @@ if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
 /* ---------- updates: always pick up the newest version ---------- */
-const APP_VERSION = 17;
+const APP_VERSION = 18;
 let swReg = null;
 if("serviceWorker" in navigator && location.protocol!=="file:"){
   window.addEventListener("load",()=>{
