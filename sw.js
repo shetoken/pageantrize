@@ -1,6 +1,6 @@
 // PageantRize offline support: app shell cached on install; fonts cached as they load.
-const VERSION = "pr-v1";
-const SHELL = ["./", "index.html", "app.js", "questions.js", "manifest.webmanifest",
+const VERSION = "pr-v2";
+const SHELL = ["./", "index.html", "app.js", "questions.js", "manifest.webmanifest", "privacy.html",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
