@@ -24,22 +24,22 @@ const $ = id => document.getElementById(id);
 const today = () => new Date().toISOString().slice(0,10);
 // The pageant path is personal: five stages she names herself (her society, school, college, city…).
 const PATH_PRESETS = {
-  "Classic": ["Hometown","City","State","National","World"],
-  "School to world": ["School","College","City","State","National"],
-  "Community": ["Society","Neighborhood","City","State","National"],
-  "Workplace": ["Team","Office","City","State","National"]
+  "Classic": ["Rising Queen","Mrs City","Mrs State","Mrs National","Mrs World"],
+  "Marvelous Mrs India": ["Audition","Finalist","Grand Finale","Mrs India World","Mrs World"],
+  "School to world": ["School Queen","College Queen","City Queen","State Queen","National Queen"],
+  "Community": ["Society Queen","Neighborhood Queen","City Queen","State Queen","National Queen"]
 };
 let SHORT = PATH_PRESETS.Classic.slice(), LEVELS = [];
 function applyPath(){
   const p = Array.isArray(S.path) && S.path.length===5 && S.path.every(x=>String(x||"").trim()) ? S.path : PATH_PRESETS.Classic;
   SHORT = p.map(x=>String(x).trim());
-  LEVELS = SHORT.map((x,i)=> i===SHORT.length-1 ? `${x} Stage` : `${x} Crown`);
+  LEVELS = SHORT.slice();   // each stage name is the exact crown title (e.g. "Mrs India World")
 }
 const DIVISIONS = ["Miss","Mrs","Teen","Elite / Ms"];
 const SASHES_NEEDED = 5;
 const FILLER_RE = /\b(um+|uh+|ah+|er+|hmm+|like|you know|basically|actually|i mean|kind of|sort of)\b/gi;
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2200); }
-function titleFor(level){ const d=S.division.replace(" / Ms",""); return `${d} ${SHORT[level]} Crown`; }
+function titleFor(level){ return SHORT[level]; }
 let audioCtx=null;
 function beep(f=660,ms=160){ if(!S.sound) return; try{ audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)(); const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.frequency.value=f; g.gain.value=.08; o.connect(g); g.connect(audioCtx.destination); o.start(); setTimeout(()=>o.stop(),ms); }catch(e){} }
 function ringBg(pct, fg, bg){ return `conic-gradient(${fg} 0 ${pct}%, ${bg} ${pct}% 100%)`; }
@@ -109,7 +109,7 @@ function daysToFinale(){ if(!S.finale) return null; return Math.ceil((new Date(S
 function renderHome(){
   const h=new Date().getHours();
   $("hHello").textContent = (h<12?"Good morning":h<17?"Good afternoon":"Good evening")+", "+(S.name||"queen");
-  $("hMeta").textContent = `${S.division} division · ${SHORT[S.level]} level`;
+  const _ps=(S.persona&&PL.styles.find(z=>z.id===S.persona.style)); $("hMeta").textContent = `${_ps?_ps.name+" · ":""}${S.division} division · ${SHORT[S.level]} level`;
   const st=liveStreak(); $("hStreak").textContent = st ? `${st}-day streak` : "Start a streak";
   const r=readiness();
   $("hRing").style.background = ringBg(r.overall,"#6A3093","#EFE6F7"); $("hRingTxt").textContent=r.overall+"%";
@@ -502,7 +502,7 @@ function renderMe(){
   items.forEach(it=>{ const d=document.createElement(it.crown?"button":"div"); d.className="card"; d.style.cssText="padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font-size:12px;font-weight:600;color:var(--ink)";
     d.innerHTML = it.crown ? `<svg width="40" height="29" viewBox="0 0 100 72" aria-hidden="true"><polygon points="6,58 6,26 17,42 28,20 39,42 50,10 61,42 72,20 83,42 94,26 94,58" fill="#D4AF37"/></svg><span></span>` : `<div style="width:44px;height:14px;margin:7px 0;background:#6A3093;transform:rotate(-12deg);border-radius:3px"></div><span></span>`;
     d.querySelector("span").textContent=it.t; if(it.crown){ d.setAttribute("aria-label",`Share ${it.t} card`); d.onclick=()=>openCard(it.c); } cs.appendChild(d); });
-  renderStory(); renderPath(); renderAccount();
+  renderStory(); renderPath(); renderAccount(); renderPersonaMini();
   const bk=$("mBank"); bk.innerHTML="";
   const entries=Object.entries(S.bank||{});
   if(!entries.length){ bk.innerHTML=`<div class="muted" style="font-size:14px">Tap “Coach me” after any answer to build and save your best version here.</div>`; }
@@ -815,6 +815,124 @@ $("rlMake").onclick=async()=>{
   toast(`Your ${Math.round(total)}-second reel is ready`);
 };
 
+/* ---------- my pageant persona ---------- */
+const PL = window.PR_PERSONA || {professions:[],roles:[],styles:[]};
+let psPhotoUrl=null;
+const P_ = () => (S.persona = S.persona || {roles:[]});
+const city = s => String(s||"").split(",")[0].trim();
+const article = w => (/^[aeiou]/i.test(w)?"an ":"a ")+w;
+function personaParts(){
+  const p=P_(), prof=PL.professions.find(x=>x.id===p.prof), style=PL.styles.find(x=>x.id===p.style);
+  const own=(p.profOwn||"").trim();
+  const profPhrase = own ? (/^(a|an|the)\s/i.test(own)?own:article(own)) : prof ? prof.phrase : "";
+  const nick = prof ? prof.nick : own ? own.replace(/^(a|an)\s/i,"").replace(/^./,c=>c.toUpperCase()) : "";
+  const roleMap={"Immigrant / global citizen":"global citizen","Comeback queen":"comeback queen","Fur mom":"proud fur mom"};
+  const roles=(p.roles||[]).map(r=>article((roleMap[r]||r).toLowerCase()));
+  const rolesP = roles.length>1 ? roles.slice(0,-1).join(", ")+" and "+roles[roles.length-1] : roles[0]||"";
+  const words = (p.words||"").split(/[,·]/).map(w=>w.trim()).filter(Boolean).slice(0,3);
+  const w3 = words.length ? words : (style ? style.words : []);
+  const from=city(p.from), live=city(p.live);
+  const title = [style&&style.name, [nick, from&&("from "+from)].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+  return {p, prof, style, profPhrase, nick, rolesP, w3, from, live, title};
+}
+function bestMoment(cause){ const st=S.story||[]; if(!st.length) return null; return st.map(m=>({m,s:overlap((cause||"")+" "+((P_().roles||[]).join(" ")), m.title+" "+m.text+" "+m.lesson)})).sort((a,b)=>b.s-a.s)[0].m; }
+function personaIntros(){
+  const x=personaParts(), name=S.name||"[Your name]", cause=(x.p.cause||"").trim(), m=bestMoment(cause);
+  const closer = x.style ? x.style.closer : "";
+  const lesson = m && m.lesson ? " It taught me "+m.lesson.replace(/^(it )?taught me\s*/i,"").replace(/\.$/,"")+"." : "";
+  const momentLine = m ? (sentences(m.text)[0]||m.text) + lesson : "";
+  const s10 = `Hi, I’m ${name}${x.from?` from ${x.from}`:""}${x.profPhrase?` — ${x.profPhrase}`:""}${cause?`, here to champion ${cause}`:""}.`;
+  const s30 = [`Good evening! I’m ${name}${x.from?` from ${x.from}`:""}${x.live&&x.live!==x.from?`, now living in ${x.live}`:""}.`,
+    x.profPhrase?`I’m ${x.profPhrase}${x.rolesP?`, and ${x.rolesP}`:""}.`:(x.rolesP?`I’m ${x.rolesP}.`:""),
+    momentLine || (x.w3.length?`People who know me would call me ${x.w3.join(", ").toLowerCase()}.`:""),
+    cause?`I’m here to champion ${cause}.`:"", closer].filter(Boolean).join(" ");
+  const s60 = [`Good evening, judges. My name is ${name}.`,
+    x.from?`I grew up in ${x.p.from}${x.live&&x.live!==x.from?`, and today I call ${x.p.live} home`:""}.`:"",
+    x.profPhrase?`By day I’m ${x.profPhrase}${x.rolesP?` — and at heart I’m ${x.rolesP}`:""}.`:(x.rolesP?`At heart I’m ${x.rolesP}.`:""),
+    m?`${m.text.trim()}${lesson}`:"",
+    x.w3.length?`Three words that describe me: ${x.w3.join(", ").toLowerCase()}.`:"",
+    cause?`The cause closest to my heart is ${cause}, and this crown would give it a bigger stage.`:"",
+    closer].filter(Boolean).join(" ");
+  return [["10-second",s10,10],["30-second",s30,30],["60-second",s60,60]];
+}
+function chipToggle(box, label, on, multi, onClick){ const b=document.createElement("button"); b.className="chip"+(on?" on":""); b.style.cssText="height:38px;font-size:13px;padding:0 12px"; b.textContent=label; b.onclick=onClick; box.appendChild(b); }
+function renderPersonaCard(){
+  const x=personaParts();
+  $("psStyleName").textContent = x.style ? x.style.name.toUpperCase() : "YOUR PAGEANT PERSONA";
+  $("psTitle").textContent = S.name ? `${S.name}` : "Your name";
+  $("psTag").textContent = x.title ? x.title : "Pick what you do and your pageant style below";
+  const facts=[x.profPhrase&&x.profPhrase.replace(/^./,c=>c.toUpperCase()), x.rolesP&&x.rolesP.replace(/^./,c=>c.toUpperCase()), x.p.cause&&("Platform: "+x.p.cause), x.style&&("Superpower: "+x.style.superpower)].filter(Boolean);
+  $("psFacts").innerHTML=""; facts.forEach(f=>{ const d=document.createElement("span"); d.textContent=f; $("psFacts").appendChild(d); });
+  $("psWords").innerHTML=""; x.w3.forEach(w=>{ const s=document.createElement("span"); s.className="pill"; s.style.cssText="padding:4px 10px;border-radius:12px;background:rgba(212,175,55,.18);color:#F1D886;font-size:12px;font-weight:700"; s.textContent=w; $("psWords").appendChild(s); });
+  $("psCard").style.background = x.style ? `linear-gradient(160deg, ${x.style.color}, #24093A)` : "var(--royal)";
+  $("psCrown").style.display = S.crowns.length ? "" : "none";
+  const ph=$("psPhoto"); if(psPhotoUrl){ ph.style.backgroundImage=`url(${psPhotoUrl})`; ph.textContent=""; } else { ph.style.backgroundImage="none"; ph.textContent=(S.name||"Q").charAt(0).toUpperCase(); }
+  const box=$("psIntros"); box.innerHTML="";
+  personaIntros().forEach(([label,text,secs])=>{
+    const n=wc(text), est=Math.round(n/2.5);
+    const d=document.createElement("div"); d.style.cssText="border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px";
+    d.innerHTML=`<div class="row between"><b style="font-size:14px"></b><span class="muted" style="font-size:12px"></span></div><p style="margin:0;font-size:14px;line-height:1.5"></p><div class="row" style="gap:8px"><button class="chip" style="height:38px;font-size:13px">Copy</button><button class="chip on" style="height:38px;font-size:13px">Practice</button></div>`;
+    d.querySelector("b").textContent=label+" introduction"; d.querySelector(".muted").textContent=`${n} words · about ${est} s${est>secs*1.25?" — trim a little":""}`;
+    d.querySelector("p").textContent=text;
+    const [cp,pr]=d.querySelectorAll("button");
+    cp.onclick=async()=>{ try{ await navigator.clipboard.writeText(text); toast("Copied"); }catch(e){ toast("Couldn’t copy"); } };
+    pr.onclick=()=>openCoach(`Introduce yourself in about ${secs} seconds.`, "Introduction", text);
+    box.appendChild(d);
+  });
+}
+async function loadPersonaPhoto(){ try{ const list=await MediaDB.byEntry("persona"); if(psPhotoUrl) URL.revokeObjectURL(psPhotoUrl); psPhotoUrl = list.length ? URL.createObjectURL(list[list.length-1].blob) : null; }catch(e){ psPhotoUrl=null; } }
+async function openPersona(){
+  const p=P_();
+  $("psFrom").value=p.from||""; $("psLive").value=p.live||""; $("psProfOwn").value=p.profOwn||""; $("psCause").value=p.cause||""; $("psWordsIn").value=p.words||"";
+  const pb=$("psProf"); pb.innerHTML=""; PL.professions.forEach(pr=>chipToggle(pb, pr.label, p.prof===pr.id, false, ()=>{ p.prof = p.prof===pr.id ? "" : pr.id; [...pb.children].forEach(c=>c.classList.toggle("on", PL.professions.find(z=>z.label===c.textContent).id===p.prof)); renderPersonaCard(); }));
+  const rb=$("psRoles"); rb.innerHTML=""; PL.roles.forEach(r=>chipToggle(rb, r, (p.roles||[]).includes(r), true, (e)=>{ p.roles=p.roles||[]; const i=p.roles.indexOf(r); if(i>=0) p.roles.splice(i,1); else p.roles.push(r); e.currentTarget.classList.toggle("on"); renderPersonaCard(); }));
+  const sb=$("psStyles"); sb.innerHTML="";
+  PL.styles.forEach(s=>{ const b=document.createElement("button"); b.className="card"; b.style.cssText=`text-align:left;display:flex;gap:12px;align-items:center;padding:12px;width:100%;color:var(--ink);${p.style===s.id?"border:2px solid "+s.color+";background:#FBF6FF":""}`;
+    b.innerHTML=`<span style="width:14px;height:14px;border-radius:50%;flex-shrink:0;background:${s.color}"></span><span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:15px"></b><span class="muted" style="font-size:13px"></span></span>`;
+    b.querySelector("b").textContent=s.name; b.querySelector(".muted").textContent=s.tagline;
+    b.onclick=()=>{ p.style = p.style===s.id ? "" : s.id; openPersonaStyles(); renderPersonaCard(); };
+    sb.appendChild(b); });
+  await loadPersonaPhoto(); renderPersonaCard(); show("persona");
+}
+function openPersonaStyles(){ const p=P_(); [...$("psStyles").children].forEach((b,i)=>{ const s=PL.styles[i]; b.style.border = p.style===s.id ? "2px solid "+s.color : ""; b.style.background = p.style===s.id ? "#FBF6FF" : ""; }); }
+["psFrom","psLive","psProfOwn","psCause","psWordsIn"].forEach(id=>$(id).addEventListener("input",()=>{ const p=P_(); p.from=$("psFrom").value.trim(); p.live=$("psLive").value.trim(); p.profOwn=$("psProfOwn").value.trim(); p.cause=$("psCause").value.trim(); p.words=$("psWordsIn").value.trim(); renderPersonaCard(); }));
+$("psFile").onchange=async()=>{ const f=$("psFile").files[0]; $("psFile").value=""; if(!f) return;
+  try{ const ph=await compressPhoto(f); await MediaDB.delEntry("persona"); await MediaDB.put({id:"persona-photo-"+Date.now(), entry:"persona", type:"photo", blob:ph.blob, w:ph.w, h:ph.h, created:Date.now()}); await loadPersonaPhoto(); renderPersonaCard(); toast("Photo added — it stays on this phone"); }catch(e){ toast("Couldn’t use that photo"); } };
+$("psSave").onclick=()=>{ save(); toast("Persona saved 👑"); show("me"); };
+$("psBack").onclick=()=>{ save(); show("me"); };
+$("mPersona").onclick=openPersona;
+async function renderPersonaMini(){
+  const x=personaParts(), box=$("mPersona");
+  await loadPersonaPhoto();
+  box.innerHTML=`<span style="width:56px;height:56px;border-radius:50%;flex-shrink:0;padding:3px;background:conic-gradient(#D4AF37,#F1D886,#D4AF37)"><span style="display:flex;width:100%;height:100%;border-radius:50%;background:#5A2685 center/cover no-repeat;align-items:center;justify-content:center;color:#F1D886;font:700 22px 'Playfair Display',serif"></span></span><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="label"></span><b style="font-size:15px;line-height:1.3"></b><span class="muted" style="font-size:13px"></span></span>`;
+  const av=box.querySelector("span span"); if(psPhotoUrl){ av.style.backgroundImage=`url(${psPhotoUrl})`; } else av.textContent=(S.name||"Q").charAt(0).toUpperCase();
+  box.querySelector(".label").textContent = x.style ? x.style.name : "My pageant persona";
+  box.querySelector("b").textContent = x.title || "Build your persona — Diva, Tech Queen, Healer…";
+  box.querySelector(".muted").textContent = x.style ? x.style.tagline : "Get your persona card and personalized introductions";
+}
+// shareable persona card (1080×1350, Instagram portrait)
+$("psShare").onclick=async()=>{
+  const x=personaParts(); try{ await Promise.all([document.fonts.load('700 90px "Playfair Display"'), document.fonts.load('600 36px Inter')]); }catch(e){}
+  const W=1080,H=1350, c=document.createElement("canvas"); c.width=W; c.height=H; const g=c.getContext("2d");
+  const bg=g.createLinearGradient(0,0,W,H); bg.addColorStop(0, x.style?x.style.color:"#3B1259"); bg.addColorStop(1,"#1E0733"); g.fillStyle=bg; g.fillRect(0,0,W,H);
+  const cx=W/2, cy=380, r=200;
+  g.save(); g.beginPath(); g.arc(cx,cy,r+14,0,Math.PI*2); g.fillStyle="#D4AF37"; g.fill(); g.beginPath(); g.arc(cx,cy,r,0,Math.PI*2); g.clip();
+  if(psPhotoUrl){ const img=await createImageBitmap(await (await fetch(psPhotoUrl)).blob()); const sc=Math.max(2*r/img.width,2*r/img.height); g.drawImage(img, cx-img.width*sc/2, cy-img.height*sc/2, img.width*sc, img.height*sc); }
+  else { g.fillStyle="#5A2685"; g.fillRect(cx-r,cy-r,2*r,2*r); g.fillStyle="#F1D886"; g.font='700 160px "Playfair Display", Georgia, serif'; g.textAlign="center"; g.textBaseline="middle"; g.fillText((S.name||"Q").charAt(0).toUpperCase(), cx, cy+8); }
+  g.restore(); if(S.crowns.length) drawCrown(g, cx, cy-r-40, 170, "#D4AF37");
+  g.textAlign="center"; g.textBaseline="alphabetic";
+  g.fillStyle="#F1D886"; g.font='700 34px Inter, sans-serif'; g.fillText((x.style?x.style.name:"My pageant persona").toUpperCase().split("").join(" "), cx, 690);
+  g.fillStyle="#FFFFFF"; g.font='700 96px "Playfair Display", Georgia, serif'; g.fillText(S.name||"Queen", cx, 810);
+  g.fillStyle="#EFE6F7"; g.font='italic 500 44px "Playfair Display", Georgia, serif'; wrap(g, x.title.replace(/^The [^·]+· /,"")||"", 900).slice(0,2).forEach((l,i)=>g.fillText(l, cx, 885+i*56));
+  g.fillStyle="#E3D8EC"; g.font='500 34px Inter, sans-serif'; const lines=[x.style&&("Superpower: "+x.style.superpower), x.p.cause&&("Platform: "+x.p.cause)].filter(Boolean);
+  let y=1010; lines.forEach(l=>wrap(g,l,920).slice(0,2).forEach(w=>{ g.fillText(w,cx,y); y+=46; }));
+  if(x.w3.length){ g.fillStyle="#F1D886"; g.font='700 36px Inter, sans-serif'; g.fillText(x.w3.join("  ·  "), cx, Math.max(y+30,1170)); }
+  g.fillStyle="#CDBEDD"; g.font='500 30px Inter, sans-serif'; g.fillText("PageantRize by TechDIVA · pageantrize.com", cx, 1300);
+  const blob=await new Promise(r=>c.toBlob(r,"image/png")); const file=new File([blob],"my-pageant-persona.png",{type:"image/png"});
+  if(navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file], title:"My pageant persona", text:`${x.style?x.style.name:"My persona"} 👑 #PageantRize`}); }catch(e){} }
+  else { const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="my-pageant-persona.png"; a.click(); toast("Persona card saved"); }
+};
+
 /* ---------- my pageant path ---------- */
 function renderPath(){
   const box=$("mPathPresets"); box.innerHTML="";
@@ -823,7 +941,7 @@ function renderPath(){
   SHORT.forEach((v,i)=>{ $("mPath"+i).value=v; });
 }
 $("mPathSave").onclick=()=>{
-  const p=[0,1,2,3,4].map(i=>$("mPath"+i).value.trim().slice(0,24));
+  const p=[0,1,2,3,4].map(i=>$("mPath"+i).value.trim().slice(0,30));
   if(p.some(x=>!x)){ toast("Give every stage a name"); return; }
   S.path=p; save(); applyPath(); renderMe(); toast(`Your path: ${p[0]} → ${p[4]}`);
 };
@@ -835,7 +953,7 @@ if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
 /* ---------- updates: always pick up the newest version ---------- */
-const APP_VERSION = 11;
+const APP_VERSION = 12;
 let swReg = null;
 if("serviceWorker" in navigator && location.protocol!=="file:"){
   window.addEventListener("load",()=>{

@@ -322,6 +322,7 @@
 <section class="screen has-tabs" id="s-me">
   <div class="row between"><div><h1 class="title" id="mName">My readiness</h1><span class="muted" id="mMeta" style="font-size:13px"></span></div></div>
   <div class="card" id="mAccount" style="display:none"></div>
+  <button class="card" id="mPersona" style="text-align:left;display:flex;align-items:center;gap:14px;width:100%;color:var(--ink)"></button>
   <div class="card royal row" style="gap:16px">
     <div class="ring" id="mRing" style="width:92px;height:92px"><div style="width:76px;height:76px;background:var(--royal);font-size:24px;font-weight:700" id="mRingTxt">0%</div></div>
     <div style="display:flex;flex-direction:column;gap:4px"><span class="label" style="color:#F1D886">Pageant readiness</span><b class="serif" style="font-size:22px" id="mLvl"></b><span style="font-size:13px;color:#CDBEDD" id="mCountdown"></span></div>
@@ -332,13 +333,13 @@
   <div class="card" style="padding:0 16px" id="mChecks"></div>
   <span class="label">My pageant path</span>
   <div class="card" style="display:flex;flex-direction:column;gap:10px">
-    <p class="muted" style="margin:0;font-size:13px">Name your own road to the crown — your society, school, college, city. Your crowns use these names, like “Mrs Pune Crown”.</p>
+    <p class="muted" style="margin:0;font-size:13px">Name your own road to the crown. Each stage name is your exact crown title — for example Audition → Finalist → Grand Finale → Mrs India World → Mrs World.</p>
     <div class="chips" id="mPathPresets"></div>
-    <label class="muted" style="font-size:12px" for="mPath0">Stage 1 (start)</label><input type="text" id="mPath0" maxlength="24">
-    <label class="muted" style="font-size:12px" for="mPath1">Stage 2</label><input type="text" id="mPath1" maxlength="24">
-    <label class="muted" style="font-size:12px" for="mPath2">Stage 3</label><input type="text" id="mPath2" maxlength="24">
-    <label class="muted" style="font-size:12px" for="mPath3">Stage 4</label><input type="text" id="mPath3" maxlength="24">
-    <label class="muted" style="font-size:12px" for="mPath4">Stage 5 (the big stage)</label><input type="text" id="mPath4" maxlength="24">
+    <label class="muted" style="font-size:12px" for="mPath0">Stage 1 title (start)</label><input type="text" id="mPath0" maxlength="30">
+    <label class="muted" style="font-size:12px" for="mPath1">Stage 2 title</label><input type="text" id="mPath1" maxlength="30">
+    <label class="muted" style="font-size:12px" for="mPath2">Stage 3 title</label><input type="text" id="mPath2" maxlength="30">
+    <label class="muted" style="font-size:12px" for="mPath3">Stage 4 title</label><input type="text" id="mPath3" maxlength="30">
+    <label class="muted" style="font-size:12px" for="mPath4">Stage 5 title (the big crown)</label><input type="text" id="mPath4" maxlength="30">
     <button class="btn primary" id="mPathSave" style="height:48px">Save my path</button>
   </div>
   <span class="label">My story — key moments</span>
@@ -428,6 +429,62 @@
   </div>
 </section>
 
+<!-- MY PAGEANT PERSONA -->
+<section class="screen" id="s-persona">
+  <div class="row"><button class="back" id="psBack" aria-label="Back to Me"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="#3B1259" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h1 class="title" style="font-size:24px">My pageant persona</h1></div>
+
+  <!-- live persona card -->
+  <div class="card royal" id="psCard" style="display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:22px">
+    <div style="position:relative;width:132px;height:132px">
+      <div id="psPhotoRing" style="width:132px;height:132px;border-radius:50%;padding:5px;background:conic-gradient(#D4AF37,#F1D886,#D4AF37);box-sizing:border-box">
+        <div id="psPhoto" style="width:100%;height:100%;border-radius:50%;background:#5A2685 center/cover no-repeat;display:flex;align-items:center;justify-content:center;font:700 40px 'Playfair Display',serif;color:#F1D886"></div>
+      </div>
+      <svg id="psCrown" style="position:absolute;top:-30px;left:36px" width="60" height="44" viewBox="0 0 100 72" aria-hidden="true"><polygon points="6,58 6,26 17,42 28,20 39,42 50,10 61,42 72,20 83,42 94,26 94,58" fill="#D4AF37"/><rect x="6" y="61" width="88" height="7" rx="2" fill="#D4AF37"/></svg>
+    </div>
+    <span class="label" style="color:#F1D886" id="psStyleName"></span>
+    <b class="serif" id="psTitle" style="font-size:24px;line-height:1.2"></b>
+    <span id="psTag" style="font-size:14px;color:#E3D8EC;font-style:italic"></span>
+    <div id="psFacts" style="display:flex;flex-direction:column;gap:4px;font-size:13px;color:#EFE6F7"></div>
+    <div id="psWords" class="chips" style="justify-content:center"></div>
+  </div>
+  <div class="row" style="gap:10px">
+    <label class="btn outline" style="flex:1;height:46px;cursor:pointer;font-size:15px">Add my photo<input type="file" id="psFile" accept="image/*" style="display:none"></label>
+    <button class="btn gold" id="psShare" style="flex:1;height:46px;font-size:15px">Share my card</button>
+  </div>
+
+  <div class="card" style="display:flex;flex-direction:column;gap:10px">
+    <span class="label">Where I’m from</span>
+    <input type="text" id="psFrom" placeholder="Hometown, e.g. Pune, India" maxlength="40">
+    <input type="text" id="psLive" placeholder="Where I live now (optional), e.g. Boston" maxlength="40">
+  </div>
+  <div class="card" style="display:flex;flex-direction:column;gap:10px">
+    <span class="label">What I do</span>
+    <div class="chips" id="psProf"></div>
+    <input type="text" id="psProfOwn" placeholder="Or in my own words, e.g. a pediatric surgeon" maxlength="60">
+  </div>
+  <div class="card" style="display:flex;flex-direction:column;gap:10px">
+    <span class="label">Who I am (pick any)</span>
+    <div class="chips" id="psRoles"></div>
+  </div>
+  <div class="card" style="display:flex;flex-direction:column;gap:10px">
+    <span class="label">My pageant style</span>
+    <div id="psStyles" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
+  <div class="card" style="display:flex;flex-direction:column;gap:10px">
+    <label class="label" for="psCause">My platform — the cause I stand for</label>
+    <input type="text" id="psCause" placeholder="e.g. financial independence for homemakers" maxlength="80">
+    <label class="label" for="psWordsIn">My three words</label>
+    <input type="text" id="psWordsIn" placeholder="e.g. Bold, Caring, Curious" maxlength="60">
+  </div>
+
+  <div class="card" style="display:flex;flex-direction:column;gap:12px">
+    <span class="label">My introductions — drafted from my persona and story</span>
+    <div id="psIntros" style="display:flex;flex-direction:column;gap:12px"></div>
+    <span class="muted" style="font-size:12px">Make them yours: tap Practice to say it with the timer and coach. Add moments under Me → My story for richer intros.</span>
+  </div>
+  <button class="btn primary" id="psSave">Save my persona</button>
+</section>
+
 <!-- REEL MAKER -->
 <section class="screen" id="s-reel">
   <div class="row"><button class="back" id="rlBack" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="#3B1259" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h1 class="title" style="font-size:24px">Make a reel</h1></div>
@@ -457,9 +514,10 @@
 <div class="toast" id="toast" role="status"></div>
 </div>
 
-<script src="questions.js?v=11"></script>
-<script src="firebase-config.js?v=11"></script>
-<script src="app.js?v=11"></script>
-<script type="module" src="auth.js?v=11"></script>
+<script src="questions.js?v=12"></script>
+<script src="personas.js?v=12"></script>
+<script src="firebase-config.js?v=12"></script>
+<script src="app.js?v=12"></script>
+<script type="module" src="auth.js?v=12"></script>
 </body>
 </html>
