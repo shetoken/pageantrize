@@ -306,6 +306,7 @@
 <!-- ME: READINESS + CROWN CASE -->
 <section class="screen has-tabs" id="s-me">
   <div class="row between"><div><h1 class="title" id="mName">My readiness</h1><span class="muted" id="mMeta" style="font-size:13px"></span></div></div>
+  <div class="card" id="mAccount" style="display:none"></div>
   <div class="card royal row" style="gap:16px">
     <div class="ring" id="mRing" style="width:92px;height:92px"><div style="width:76px;height:76px;background:var(--royal);font-size:24px;font-weight:700" id="mRingTxt">0%</div></div>
     <div style="display:flex;flex-direction:column;gap:4px"><span class="label" style="color:#F1D886">Pageant readiness</span><b class="serif" style="font-size:22px" id="mLvl"></b><span style="font-size:13px;color:#CDBEDD" id="mCountdown"></span></div>
@@ -414,6 +415,8 @@
 </div>
 
 <script src="questions.js"></script>
+<script src="firebase-config.js"></script>
 <script src="app.js"></script>
+<script type="module" src="auth.js"></script>
 </body>
 </html>

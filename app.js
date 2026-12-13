@@ -11,7 +11,13 @@ const DEFAULT = { setup:false, name:"", division:"Mrs", finale:"", level:0, sash
 let S = load();
 S.division = "Mrs"; // Mrs-only launch
 function load(){ try{ return Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(KEY)||"{}")); }catch(e){ return Object.assign({}, DEFAULT); } }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function save(){ S.updatedAt=Date.now(); try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} if(window.PRAuth) window.PRAuth.push(); }
+// Bridge for auth.js (cloud sync): read the state, or replace it with a newer copy from her account.
+window.PR = {
+  getState: () => S,
+  replaceState: (next) => { S=Object.assign({}, DEFAULT, next); S.division="Mrs"; try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){}
+    applyPath(); const cur=(document.querySelector(".screen.active")||{}).id||""; if(cur) show(cur.replace("s-","")); toast("Progress restored from your account"); }
+};
 
 /* ---------- helpers ---------- */
 const $ = id => document.getElementById(id);
@@ -495,7 +501,7 @@ function renderMe(){
   items.forEach(it=>{ const d=document.createElement(it.crown?"button":"div"); d.className="card"; d.style.cssText="padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font-size:12px;font-weight:600;color:var(--ink)";
     d.innerHTML = it.crown ? `<svg width="40" height="29" viewBox="0 0 100 72" aria-hidden="true"><polygon points="6,58 6,26 17,42 28,20 39,42 50,10 61,42 72,20 83,42 94,26 94,58" fill="#D4AF37"/></svg><span></span>` : `<div style="width:44px;height:14px;margin:7px 0;background:#6A3093;transform:rotate(-12deg);border-radius:3px"></div><span></span>`;
     d.querySelector("span").textContent=it.t; if(it.crown){ d.setAttribute("aria-label",`Share ${it.t} card`); d.onclick=()=>openCard(it.c); } cs.appendChild(d); });
-  renderStory(); renderPath();
+  renderStory(); renderPath(); renderAccount();
   const bk=$("mBank"); bk.innerHTML="";
   const entries=Object.entries(S.bank||{});
   if(!entries.length){ bk.innerHTML=`<div class="muted" style="font-size:14px">Tap “Coach me” after any answer to build and save your best version here.</div>`; }
@@ -615,6 +621,26 @@ $("deSave").onclick=()=>{
 };
 $("deDelete").onclick=()=>{ if(dEdit && confirm("Delete this diary entry?")){ S.diary=S.diary.filter(x=>x.id!==dEdit); save(); dEdit=null; show("diary"); } };
 $("deBack").onclick=()=>{ if(dTalking){ stopCoachRec(); dTalking=false; } dEdit=null; show("diary"); };
+
+/* ---------- account (Google sign-in, see auth.js) ---------- */
+let authState={state:"off", user:null};
+function renderAccount(){
+  const box=$("mAccount"); if(!box) return;
+  const {state,user}=authState;
+  box.style.display = state==="off" ? "none" : "";
+  if(state==="off") return;
+  if(user){
+    box.innerHTML=`<div class="row between"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><b style="font-size:15px"></b><span class="muted" style="font-size:13px;overflow:hidden;text-overflow:ellipsis"></span></div><span style="font-size:12px;font-weight:700;color:${state==="error"?"var(--err)":"var(--ok)"};white-space:nowrap"></span></div><div class="row" style="gap:8px;margin-top:10px"><button class="chip" id="acOut" style="height:40px">Sign out</button><button class="chip" id="acDel" style="height:40px;color:var(--err)">Delete my account</button></div>`;
+    box.querySelector("b").textContent=user.displayName||S.name||"Signed in"; box.querySelector(".muted").textContent=user.email||"";
+    box.querySelector("span[style*='nowrap']").textContent = state==="syncing" ? "Syncing…" : state==="error" ? "Couldn’t sync" : "Saved to your account";
+    $("acOut").onclick=()=>window.PRAuth.signOut();
+    $("acDel").onclick=async()=>{ if(confirm("Delete your PageantRize account and its saved data from the cloud? Your progress on this phone stays.")){ try{ await window.PRAuth.deleteAccount(); toast("Account deleted"); }catch(e){ toast("Couldn’t delete — sign in again and retry"); } } };
+  } else {
+    box.innerHTML=`<b style="font-size:15px">Save your progress</b><p class="muted" style="margin:4px 0 10px;font-size:13px">Sign in to keep your crowns, story, diary and answers safe on every device — and to join your friends’ pageants.</p><button class="btn white" id="acIn" style="border:1px solid var(--line);height:50px;font-size:16px;gap:10px"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2.1 5.1-4.4 6.7v5.5h7.1c4.2-3.8 6.5-9.5 6.5-16.2z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.5v5.7C8.1 41.1 15.5 46 24 46z"/><path fill="#FBBC05" d="M11.8 28.3c-.4-1.3-.7-2.7-.7-4.3s.3-3 .7-4.3V14H4.5C3 17 2 20.4 2 24s1 7 2.5 10l7.3-5.7z"/><path fill="#EA4335" d="M24 10.8c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.5 2 8.1 6.9 4.5 14l7.3 5.7c1.7-5.2 6.5-8.9 12.2-8.9z"/></svg>Continue with Google</button>`;
+    $("acIn").onclick=async()=>{ try{ await window.PRAuth.signIn(); }catch(e){ toast("Sign-in didn’t finish — please try again"); } };
+  }
+}
+window.addEventListener("pr-auth", e=>{ authState=e.detail; renderAccount(); });
 
 /* ---------- my pageant path ---------- */
 function renderPath(){
