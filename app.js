@@ -53,7 +53,7 @@ function show(id){
   const dark = ["welcome","game","round","crown"].includes(id);
   document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#3B1259" : (id==="card"?"#EFE6F7":"#FBF8F3"));
   window.scrollTo(0,0);
-  if(id==="home"){ renderHome(); renderCheer(); }
+  if(id==="home"){ renderHome(); renderCheer(); renderWeekPeek(); }
   if(id==="me") renderMe();
   if(id==="diary") renderDiary();
 }
@@ -1155,6 +1155,215 @@ $("hCheerShare").onclick=async ()=>{
 $("hCheerDiary").onclick=()=>{ const prompt=$("hCheerTxt").textContent; openEntry(null);
   $("deGrateful").placeholder=prompt; $("deWhat").placeholder="Gratitude note: "+prompt; setTimeout(()=>$("deGrateful").focus(),300); };
 
+/* ---------- Pageant Week planner: schedule, looks, scan a photo, calendar reminders ---------- */
+const LOOK_CHECKS = ["Outfit ready","Shoes","Jewelry","Hair & makeup","Packed"];
+let evCur = null, evIsNew = false, wkScanEvents = [], evPhotoUrl = null;
+function wkEvents(){ S.week = S.week || []; return S.week; }
+function evSort(a,b){ return (a.date||"9999").localeCompare(b.date||"9999") || (a.time||"99").localeCompare(b.time||"99"); }
+function fmtDay(d){ if(!d) return "Date to be set"; const t=today(), tm=new Date(Date.now()+86400000).toISOString().slice(0,10);
+  if(d===t) return "Today"; if(d===tm) return "Tomorrow";
+  return new Date(d+"T12:00:00").toLocaleDateString(undefined,{weekday:"long", month:"short", day:"numeric"}); }
+function fmtTime(t){ if(!t) return ""; const [h,m]=t.split(":").map(Number); return new Date(2000,0,1,h,m).toLocaleTimeString(undefined,{hour:"numeric", minute:"2-digit"}); }
+function evWhen(e){ return e.time ? fmtTime(e.time)+(e.end?" – "+fmtTime(e.end):"") : "Time to be set"; }
+function lookDone(e){ return (e.checks||[]).length; }
+function nextEvent(){
+  const now=new Date(), t=today(), hm=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+  return wkEvents().slice().sort(evSort).find(e=>e.date && (e.date>t || (e.date===t && (!e.time || (e.end||e.time)>=hm))));
+}
+function renderWeek(){
+  const list=wkEvents().slice().sort(evSort), box=$("wkList"); box.innerHTML="";
+  const nx=nextEvent(), now=$("wkNow");
+  if(nx){
+    now.innerHTML=`<span class="label" style="color:#E3C76A">Next up</span><b class="serif" style="font-size:22px;line-height:1.25"></b><span style="font-size:14px;opacity:.9"></span><span style="font-size:14px"></span>`;
+    now.children[1].textContent=nx.title||"Event"; now.children[2].textContent=`${fmtDay(nx.date)} · ${evWhen(nx)}${nx.place?" · "+nx.place:""}`;
+    now.children[3].textContent = nx.outfit ? `Wear: ${nx.outfit} · look ${lookDone(nx)}/${LOOK_CHECKS.length} ready` : `Plan your look for this one — tap it below.`;
+    now.style.cursor="pointer"; now.onclick=()=>openEvent(nx.id);
+  } else {
+    now.innerHTML=`<span class="label" style="color:#E3C76A">Your pageant week</span><b class="serif" style="font-size:20px;line-height:1.3">Snap your schedule and we’ll set up your week.</b><span style="font-size:14px;opacity:.9">Rehearsals, interviews, the finale — with what to wear and a reminder before each one.</span>`;
+    now.onclick=null; now.style.cursor="";
+  }
+  const ready=list.filter(e=>lookDone(e)>=LOOK_CHECKS.length).length;
+  $("wkLooks").textContent = list.length ? `${ready}/${list.length} looks ready` : "";
+  $("wkIcs").style.display = list.some(e=>e.date) ? "" : "none";
+  if(!list.length){ box.innerHTML=`<div class="muted" style="font-size:14px">No events yet.</div>`; return; }
+  let lastDay=null;
+  list.forEach(e=>{
+    if(e.date!==lastDay){ lastDay=e.date; const h=document.createElement("div"); h.className="label"; h.style.marginTop="6px"; h.textContent=fmtDay(e.date); box.appendChild(h); }
+    const d=document.createElement("button"); d.type="button"; d.className="card"; d.style.cssText="text-align:left;display:flex;gap:12px;align-items:center;width:100%;font:inherit;color:inherit";
+    const past = e.date && e.date<today();
+    d.innerHTML=`<div style="min-width:64px;font-weight:700;color:var(--amethyst);font-size:13px"></div><div style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="font-size:15px"></b><span class="muted" style="font-size:12px"></span></div><span style="font-size:12px;font-weight:700"></span>`;
+    d.children[0].textContent = e.time ? fmtTime(e.time) : "—";
+    d.children[1].children[0].textContent = e.title||"Event";
+    d.children[1].children[1].textContent = [e.place, e.outfit?("Wear: "+e.outfit):""].filter(Boolean).join(" · ") || "Tap to plan your look";
+    const n=lookDone(e); d.children[2].textContent = `${n}/${LOOK_CHECKS.length}`; d.children[2].style.color = n>=LOOK_CHECKS.length ? "#2F6B4F" : "#8A6A10";
+    if(past) d.style.opacity=".55";
+    d.onclick=()=>openEvent(e.id); box.appendChild(d);
+  });
+}
+function openWeek(){ show("week"); renderWeek(); }
+let weekFrom="home";
+$("wkBack").onclick=()=>show(weekFrom);
+$("wkAdd").onclick=()=>openEvent(null);
+
+async function renderEvPhoto(){
+  if(evPhotoUrl){ URL.revokeObjectURL(evPhotoUrl); evPhotoUrl=null; }
+  const box=$("evPhoto"); box.innerHTML="";
+  let list=[]; try{ list=await MediaDB.byEntry("ev-"+evCur.id); }catch(e){}
+  if(!list.length) return;
+  evPhotoUrl=URL.createObjectURL(list[list.length-1].blob);
+  box.innerHTML=`<img alt="My look" style="width:96px;height:120px;object-fit:cover;border-radius:12px"><button class="chip" style="height:34px;font-size:12px;padding:0 10px">Remove photo</button>`;
+  box.children[0].src=evPhotoUrl;
+  box.children[1].onclick=async()=>{ await MediaDB.delEntry("ev-"+evCur.id); renderEvPhoto(); };
+}
+function openEvent(id){
+  const e = id ? wkEvents().find(x=>x.id===id) : null;
+  evIsNew = !e; evCur = e ? JSON.parse(JSON.stringify(e)) : {id:"e"+Date.now().toString(36), date:(nextEvent()||{}).date||today(), checks:[]};
+  $("evTitle").textContent = e ? "Event" : "New event";
+  $("evName").value=evCur.title||""; $("evDate").value=evCur.date||""; $("evTime").value=evCur.time||""; $("evEnd").value=evCur.end||"";
+  $("evPlace").value=evCur.place||""; $("evOutfit").value=evCur.outfit||""; $("evNotes").value=evCur.notes||"";
+  const cb=$("evChecks"); cb.innerHTML="";
+  LOOK_CHECKS.forEach(c=>{ const b=document.createElement("button"); b.type="button"; b.className="chip"+((evCur.checks||[]).includes(c)?" on":""); b.style.cssText="height:36px;font-size:13px;padding:0 12px"; b.textContent=((evCur.checks||[]).includes(c)?"✓ ":"")+c;
+    b.onclick=()=>{ const s=new Set(evCur.checks||[]); s.has(c)?s.delete(c):s.add(c); evCur.checks=[...s]; b.classList.toggle("on", s.has(c)); b.textContent=(s.has(c)?"✓ ":"")+c; }; cb.appendChild(b); });
+  $("evDelete").style.display = e ? "" : "none";
+  show("event"); renderEvPhoto();
+}
+$("evPhotoFile").onchange=async ev=>{ const f=ev.target.files[0]; ev.target.value=""; if(!f) return;
+  try{ const p=await compressPhoto(f); await MediaDB.delEntry("ev-"+evCur.id); await MediaDB.put({id:"evp-"+evCur.id+"-"+Date.now(), entry:"ev-"+evCur.id, type:"photo", blob:p.blob, w:p.w, h:p.h, created:Date.now()}); renderEvPhoto(); toast("Look saved — it stays on this phone"); }
+  catch(e){ toast("Couldn’t use that photo"); } };
+$("evSave").onclick=()=>{
+  const title=$("evName").value.trim(); if(!title){ toast("Give the event a name"); $("evName").focus(); return; }
+  Object.assign(evCur, {title, date:$("evDate").value, time:$("evTime").value, end:$("evEnd").value, place:$("evPlace").value.trim(), outfit:$("evOutfit").value.trim(), notes:$("evNotes").value.trim()});
+  const arr=wkEvents(), i=arr.findIndex(x=>x.id===evCur.id); if(i>=0) arr[i]=evCur; else arr.push(evCur);
+  save(); evIsNew=false; openWeek(); toast("Saved");
+};
+$("evDelete").onclick=()=>{ if(!confirm("Delete this event?")) return; S.week=wkEvents().filter(x=>x.id!==evCur.id); MediaDB.delEntry("ev-"+evCur.id).catch(()=>{}); save(); openWeek(); };
+$("evBack").onclick=()=>{ if(evIsNew) MediaDB.delEntry("ev-"+evCur.id).catch(()=>{}); openWeek(); };
+
+/* --- reading a schedule photo, on the phone (Tesseract, loaded only when needed) --- */
+const MONTHS=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+function iso(y,m,d){ const dt=new Date(y,m,d); if(dt.getMonth()!==m) return ""; return `${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`; }
+function guessYear(m,d){ const now=new Date(), y=now.getFullYear(); const dt=new Date(y,m,d); return (now-dt > 60*86400000) ? y+1 : y; }
+function to24(h,m,ap){ h=+h; m=+(m||0); ap=(ap||"").toLowerCase().replace(/\./g,""); if(ap==="pm" && h<12) h+=12; if(ap==="am" && h===12) h=0; if(h>23||m>59) return ""; return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0"); }
+function parseSchedule(text){
+  const usFirst = (navigator.language||"en-US")==="en-US";
+  const reMonA = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?(${MONTHS.join("|")})[a-z]*\\.?(?:,?\\s*(\\d{4}))?`,"i");
+  const reMonB = new RegExp(`\\b(${MONTHS.join("|")})[a-z]*\\.?\\s*(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s*(\\d{4}))?`,"i");
+  const reNum = /\b(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?\b/;
+  const reDayN = /\bday\s*(\d{1,2})\b/i;
+  const T = "(\\d{1,2})(?:[:.](\\d{2}))?\\s*(a\\.?m\\.?|p\\.?m\\.?)?";
+  const reRange = new RegExp(`\\b${T}\\s*(?:-|–|—|to)\\s*${T}`,"i");
+  const reTime = new RegExp(`\\b(\\d{1,2})[:.](\\d{2})\\s*(a\\.?m\\.?|p\\.?m\\.?)?|\\b(\\d{1,2})\\s*(a\\.?m\\.?|p\\.?m\\.?)`,"i");
+  const PLACE = /\b(hall|ballroom|hotel|room|venue|lobby|studio|auditorium|stage|lounge|terrace|garden|suite|center|centre|theatre|theater)\b/i;
+  let curDate="", curDayN=null, usesDayN=false; const out=[];
+  const lines=text.split(/\r?\n/).map(l=>l.replace(/[|•·]+/g," ").replace(/\s+/g," ").trim()).filter(l=>l.length>1);
+  lines.forEach(line=>{
+    let rest=line, m;
+    if((m=rest.match(reMonA))){ const mo=MONTHS.indexOf(m[2].slice(0,3).toLowerCase()); curDate=iso(m[3]?+m[3]:guessYear(mo,+m[1]),mo,+m[1]); curDayN=null; rest=rest.replace(m[0]," "); }
+    else if((m=rest.match(reMonB))){ const mo=MONTHS.indexOf(m[1].slice(0,3).toLowerCase()); curDate=iso(m[3]?+m[3]:guessYear(mo,+m[2]),mo,+m[2]); curDayN=null; rest=rest.replace(m[0]," "); }
+    else if((m=rest.match(reNum)) && !/[:]/.test(m[0]) && (m[3] || !reTime.test(rest.replace(m[0],"")) || true)){
+      let a=+m[1], b=+m[2]; if(a<=31 && b<=31 && (a<=12 || b<=12)){ let d,mo; if(a>12){d=a;mo=b;} else if(b>12){d=b;mo=a;} else if(usFirst){mo=a;d=b;} else {d=a;mo=b;}
+        let y=m[3]? (+m[3]<100?2000+ +m[3]:+m[3]) : guessYear(mo-1,d); const v=iso(y,mo-1,d); if(v){ curDate=v; curDayN=null; rest=rest.replace(m[0]," "); } } }
+    if((m=rest.match(reDayN))){ curDayN=+m[1]; usesDayN=true; curDate=""; rest=rest.replace(m[0]," "); }
+    rest=rest.replace(/\b(mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?\b,?/ig," ");
+    let time="", end="";
+    if((m=rest.match(reRange))){ const ap2=m[6]||""; time=to24(m[1],m[2],m[3]||ap2); end=to24(m[4],m[5],m[6]||m[3]); rest=rest.replace(m[0]," "); }
+    else if((m=rest.match(reTime))){ time = m[1]!==undefined ? to24(m[1],m[2],m[3]) : to24(m[4],0,m[5]); rest=rest.replace(m[0]," "); }
+    let title=rest.replace(/^[\s:\-–—,.]+|[\s:\-–—,.]+$/g,"").replace(/\s+/g," ");
+    if(time){
+      let place=""; const at=title.match(/\s(?:@|at)\s+(.+)$/i);
+      if(at && PLACE.test(at[1])){ place=at[1]; title=title.slice(0,at.index); }
+      else { const parts=title.split(/\s[-–—]\s|,\s/); if(parts.length>1 && PLACE.test(parts[parts.length-1])){ place=parts.pop(); title=parts.join(" – "); } }
+      out.push({pick:true, date:curDate, dayN:curDayN, time, end, title:title.slice(0,60), place:place.slice(0,60)});
+    } else if(out.length && title && title.length<50 && !reDayN.test(line)){
+      const last=out[out.length-1];
+      if(!last.title) last.title=title.slice(0,60);
+      else if(!last.place && PLACE.test(title)) last.place=title.slice(0,60);
+    }
+  });
+  return {events: out.filter(e=>e.title || e.time), usesDayN};
+}
+function loadTesseract(){
+  if(window.Tesseract) return Promise.resolve();
+  return new Promise((res,rej)=>{ const s=document.createElement("script"); s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"; s.onload=res; s.onerror=()=>rej(new Error("load")); document.head.appendChild(s); });
+}
+function wkDay1Default(){ const g=S.game||{}; const p=(S.pageants||[]).slice(-1)[0]; return (p&&p.start) || today(); }
+function wkResolveDate(e){ if(e.date) return e.date; if(e.dayN){ const d1=$("wkDay1").value; if(d1){ const d=new Date(d1+"T12:00:00"); d.setDate(d.getDate()+e.dayN-1); return d.toISOString().slice(0,10); } } return ""; }
+function renderScanList(){
+  const box=$("wkScanList"); box.innerHTML="";
+  wkScanEvents.forEach((e,i)=>{
+    const row=document.createElement("div"); row.className="card"; row.style.cssText="display:flex;flex-direction:column;gap:6px;padding:10px 12px";
+    row.innerHTML=`<label class="row" style="gap:8px;align-items:center;font-size:13px;font-weight:600"><input type="checkbox" style="width:20px;height:20px"> <span></span></label>
+      <input type="text" maxlength="60" placeholder="Event name" style="height:42px">
+      <div class="row" style="gap:6px"><input type="date" style="flex:1.4;height:42px"><input type="time" style="flex:1;height:42px"><input type="time" style="flex:1;height:42px"></div>`;
+    const [lab, name, rowT] = row.children; const chk=lab.children[0];
+    chk.checked=e.pick; lab.children[1].textContent = e.dayN ? `Day ${e.dayN}` : "Keep this one";
+    name.value=e.title; const [dI,tI,eI]=rowT.children; dI.value=wkResolveDate(e); tI.value=e.time; eI.value=e.end||"";
+    chk.onchange=()=>e.pick=chk.checked; name.oninput=()=>e.title=name.value; dI.onchange=()=>{ e.date=dI.value; e.dayN=null; }; tI.onchange=()=>e.time=tI.value; eI.onchange=()=>e.end=eI.value;
+    box.appendChild(row);
+  });
+  $("wkScanAdd").style.display = wkScanEvents.length ? "" : "none";
+}
+$("wkDay1").onchange=renderScanList;
+$("wkScanClose").onclick=()=>{ $("wkScan").style.display="none"; wkScanEvents=[]; };
+$("wkScanFile").onchange=async ev=>{
+  const f=ev.target.files[0]; ev.target.value=""; if(!f) return;
+  const panel=$("wkScan"); panel.style.display="flex"; $("wkScanList").innerHTML=""; $("wkScanAdd").style.display="none"; $("wkScanDay1Row").style.display="none";
+  const img=$("wkScanImg"); if(img.src) URL.revokeObjectURL(img.src); img.src=URL.createObjectURL(f);
+  const st=$("wkScanStatus"); st.textContent="Getting the reader ready… (first time takes a moment)";
+  panel.scrollIntoView({behavior:"smooth", block:"start"});
+  try{
+    await loadTesseract();
+    const worker = await Tesseract.createWorker("eng", 1, { logger: m=>{ if(m.status==="recognizing text") st.textContent=`Reading your schedule… ${Math.round(m.progress*100)}%`; } });
+    const { data } = await worker.recognize(f); await worker.terminate();
+    const r=parseSchedule(data.text||"");
+    wkScanEvents=r.events;
+    if(r.usesDayN){ $("wkScanDay1Row").style.display="flex"; if(!$("wkDay1").value) $("wkDay1").value=wkDay1Default(); }
+    st.textContent = wkScanEvents.length ? `Found ${wkScanEvents.length} event${wkScanEvents.length===1?"":"s"}. Check the names and times, then add them.` : "I couldn’t find times in that photo. Try a straighter, closer photo in good light — or add events by hand.";
+    renderScanList();
+  }catch(e){ st.textContent="The reader needs an internet connection the first time. Try again online — or add events by hand."; }
+};
+$("wkScanAdd").onclick=()=>{
+  const pick=wkScanEvents.filter(e=>e.pick && (e.title||"").trim());
+  if(!pick.length){ toast("Tick at least one event with a name"); return; }
+  const arr=wkEvents();
+  pick.forEach((e,i)=>arr.push({id:"e"+Date.now().toString(36)+i, title:e.title.trim(), date:wkResolveDate(e), time:e.time||"", end:e.end||"", place:e.place||"", outfit:"", notes:"", checks:[]}));
+  save(); $("wkScan").style.display="none"; wkScanEvents=[]; renderWeek(); toast(`Added ${pick.length} event${pick.length===1?"":"s"} to your week`);
+};
+
+/* --- send the week to the phone's calendar, with a reminder before each event --- */
+function icsEsc(s){ return String(s||"").replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/([,;])/g,"\\$1"); }
+function icsDT(date,time){ return date.replace(/-/g,"")+"T"+(time||"09:00").replace(":","")+"00"; }
+$("wkIcs").onclick=async ()=>{
+  const evs=wkEvents().filter(e=>e.date).sort(evSort); if(!evs.length){ toast("Add dates to your events first"); return; }
+  const stamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d+/,"");
+  const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//TechDIVA//PageantRize//EN","CALSCALE:GREGORIAN"];
+  evs.forEach(e=>{
+    let endT=e.end; if(!endT){ const [h,m]=(e.time||"09:00").split(":").map(Number); endT=String(Math.min(23,h+1)).padStart(2,"0")+":"+String(m).padStart(2,"0"); }
+    const desc=[e.outfit?"Wear: "+e.outfit:"", e.notes||""].filter(Boolean).join("\n")+"\n— PageantRize";
+    lines.push("BEGIN:VEVENT","UID:"+e.id+"@pageantrize.com","DTSTAMP:"+stamp,
+      e.time ? "DTSTART:"+icsDT(e.date,e.time) : "DTSTART;VALUE=DATE:"+e.date.replace(/-/g,""),
+      e.time ? "DTEND:"+icsDT(e.date,endT) : "DTEND;VALUE=DATE:"+e.date.replace(/-/g,""),
+      "SUMMARY:"+icsEsc("👑 "+e.title), e.place?"LOCATION:"+icsEsc(e.place):"", "DESCRIPTION:"+icsEsc(desc),
+      "BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+icsEsc(e.title),"TRIGGER:-PT45M","END:VALARM","END:VEVENT");
+  });
+  lines.push("END:VCALENDAR");
+  const blob=new Blob([lines.filter(Boolean).join("\r\n")],{type:"text/calendar"}), file=new File([blob],"pageant-week.ics",{type:"text/calendar"});
+  if(navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file], title:"My pageant week"}); return; }catch(e){ if(e.name==="AbortError") return; } }
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="pageant-week.ics"; document.body.appendChild(a); a.click(); a.remove();
+  toast("Open the file to add your week to your calendar");
+};
+
+/* --- entry points: Stage card + Diary button --- */
+function renderWeekPeek(){
+  const box=$("hWeek"); if(!box) return;
+  const nx=nextEvent();
+  const soon = nx && Math.ceil((new Date(nx.date+"T12:00:00")-new Date(today()+"T12:00:00"))/86400000) <= 14;
+  if(soon){ box.style.display="flex"; $("hWeekL").textContent="Next up · "+fmtDay(nx.date); $("hWeekT").textContent=nx.title; $("hWeekS").textContent=[evWhen(nx), nx.outfit?"Wear: "+nx.outfit:"Look not planned yet"].join(" · "); }
+  else { box.style.display="flex"; $("hWeekL").textContent="Pageant Week"; $("hWeekT").textContent="Plan your schedule and looks"; $("hWeekS").textContent="Snap your schedule photo — we’ll set up your week."; }
+}
+$("hWeek").onclick=()=>{ weekFrom="home"; openWeek(); };
+$("dWeek").onclick=()=>{ weekFrom="diary"; openWeek(); };
+
 /* ---------- boot ---------- */
 applyPath();
 renderWelcome();
@@ -1162,7 +1371,7 @@ if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
 /* ---------- updates: always pick up the newest version ---------- */
-const APP_VERSION = 14;
+const APP_VERSION = 15;
 let swReg = null;
 if("serviceWorker" in navigator && location.protocol!=="file:"){
   window.addEventListener("load",()=>{
