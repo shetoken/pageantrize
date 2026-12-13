@@ -1525,6 +1525,7 @@ function renderPrIntro(){
     pr.onclick=()=>{ S.intros[secs]=ta.value; save(); coRet="prep"; openCoach(`Introduce yourself in about ${secs} seconds.`, "Introduction", ta.value); };
     rc.onclick=()=>recToggle(key, rc, ()=>{ pl.style.display=""; });
     pl.style.display = recKeysCache.has(key) ? "" : "none"; pl.onclick=()=>playRec(key);
+    d.appendChild(aiPanel({kind:"intro", length:String(secs), question:`Introduce yourself in about ${secs} seconds.`, getAnswer:()=>ta.value, setAnswer:v=>{ ta.value=v; ta.dispatchEvent(new Event("input")); save(); }}));
     box.appendChild(d);
   });
 }
@@ -1619,6 +1620,7 @@ function qRow(item){
   const m=storyHint(q);
   if(m){ hint.innerHTML=`<button class="chip" style="height:auto;min-height:36px;padding:6px 12px;font-size:12px;text-align:left;line-height:1.35"></button>`; const b=hint.firstElementChild; b.textContent="From your story: "+m.title+" — tap to use";
     b.onclick=()=>{ const first=sentences(m.text)[0]||m.text; ta.value=(ta.value.trim()+" "+first+(m.lesson?" It taught me "+m.lesson.replace(/^(it )?taught me\s*/i,"").replace(/\.$/,"")+".":"")).trim(); metaUpd(); }; }
+  hint.after(aiPanel({kind:"answer", question:q, segment:cat, hint:item.tip||"", getAnswer:()=>ta.value, setAnswer:v=>{ ta.value=v; metaUpd(); setBankText(q, cat, v.trim()); save(); badgeUpd(); renderPackCard(); }}));
   sv.onclick=()=>{ setBankText(q, cat, ta.value.trim()); save(); badgeUpd(); renderPackCard(); toast(ta.value.trim()?"Answer saved":"Answer cleared"); };
   co.onclick=()=>{ setBankText(q, cat, ta.value.trim()); save(); coRet="prep"; openCoach(q, cat, ta.value.trim()); };
   rc.onclick=()=>recToggle(key, rc, ()=>{ pl.style.display=""; badgeUpd(); });
@@ -1661,7 +1663,7 @@ function prJumpNext(){
   seg.open=true;
   setTimeout(()=>{ const row=[...seg.querySelectorAll(".qs details")].find(d=>d.dataset.q===q); if(row){ row.open=true; row.scrollIntoView({behavior:"smooth",block:"center"}); setTimeout(()=>row.querySelector("textarea").focus(),400); } },60);
 }
-$("prOwnAdd").onclick=()=>{ const q=$("prOwnQ").value.trim(); if(!q){ toast("Type a question"); return; } S.myQs=S.myQs||[]; if(!S.myQs.includes(q)) S.myQs.push(q.slice(0,160)); $("prOwnQ").value=""; save(); prSource="own"; renderPrQA(); toast("Question added"); };
+$("prOwnAdd").onclick=async ()=>{ const q=$("prOwnQ").value.trim(); if(!q){ toast("Type a question"); return; } $("prOwnQ").value=""; $("prOwnAdd").disabled=true; try{ await addOwnQuestion(q); } finally { $("prOwnAdd").disabled=false; } };
 
 /* playlist */
 let PL_ = {items:[], i:0, token:0, playing:false};
@@ -1940,6 +1942,98 @@ $("psSig").oninput=()=>{ P_().sig=$("psSig").value.trim().slice(0,40); renderPer
 
 if($("psQuote")) $("psQuote").oninput=()=>{ P_().quote=$("psQuote").value.trim().slice(0,220); renderPersonaCard(); };
 if($("psNow")) $("psNow").oninput=()=>{ P_().nowDoing=$("psNow").value.trim().slice(0,120); renderPersonaCard(); };
+/* ---------- AI coach (Claude, through PageantRize's own server; needs Google sign-in) ---------- */
+const AI_URL = window.PR_AI_URL || "https://ai.pageantrize.com";
+const AI_TONES = [["inspirational","Inspirational"],["motivating","Motivating"],["empathetic","Empathetic"],["protagonist","Protagonist"],["confident","Confident"],["graceful","Graceful"],["witty","Lightly witty"]];
+function aiProfile(){
+  const x=personaParts(), p=x.p, g=S.game||{};
+  return { name:S.name||"", from:p.from||"", live:p.live||"", work:x.profPhrase||"", now:p.nowDoing||"", roles:(p.roles||[]).join(", "),
+    cause:p.cause||"", style:x.style?x.style.name:"", quote:p.quote||"", pageant:g.name||"" };
+}
+function aiStory(){ return (S.story||[]).slice(-6).map(m=>({title:m.title, text:m.text, lesson:m.lesson})); }
+async function aiCall(path, body){
+  if(!window.PRAuth || !window.PRAuth.idToken){ throw new Error("Sign in with Google to use the AI coach."); }
+  if(!S.aiConsent){
+    if(!confirm("The AI coach sends this answer, your persona and your story moments to Claude (AI by Anthropic) through PageantRize’s server to suggest a better version. Nothing is shared with anyone else. Continue?")) throw new Error("");
+    S.aiConsent=today(); save();
+  }
+  const token=await window.PRAuth.idToken(); if(!token) throw new Error("Sign in with Google (Me → Account) to use the AI coach.");
+  let r; try{ r=await fetch(AI_URL+path,{method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+token}, body:JSON.stringify(body)}); }
+  catch(e){ throw new Error("The AI coach needs an internet connection."); }
+  let data={}; try{ data=await r.json(); }catch(e){}
+  if(!r.ok) throw new Error(data.error || "The AI coach is not available right now.");
+  return data;
+}
+// A reusable "✨ Reframe with AI" panel. opts: {kind, question, getAnswer, setAnswer, segment, hint, length}
+function aiPanel(opts){
+  const box=document.createElement("div"); box.style.cssText="display:flex;flex-direction:column;gap:8px";
+  box.innerHTML=`<button class="btn gold" type="button" style="height:42px;font-size:14px">✨ Reframe with AI</button>
+    <div class="aiOpts" style="display:none;flex-direction:column;gap:6px"><span class="muted" style="font-size:12px">Tone</span><div class="chips" style="gap:6px"></div></div>
+    <div class="aiOut card soft" style="display:none;flex-direction:column;gap:8px;padding:12px"></div>`;
+  const [go, optsEl, out]=box.children, chips=optsEl.querySelector(".chips");
+  const tone=()=>S.aiTone||"inspirational";
+  const drawTones=()=>{ chips.innerHTML=""; AI_TONES.forEach(([id,l])=>{ const c=document.createElement("button"); c.type="button"; c.className="chip"+(tone()===id?" on":""); c.style.cssText="height:32px;font-size:12px;padding:0 10px"; c.textContent=l; c.onclick=()=>{ S.aiTone=id; save(); drawTones(); }; chips.appendChild(c); }); };
+  let opened=false;
+  const run=async ()=>{
+    const answer=(opts.getAnswer()||"").trim();
+    if(!answer && opts.kind!=="intro"){ toast("Write or say your answer first — then AI makes it shine"); return; }
+    go.disabled=true; go.textContent="✨ Reframing…"; out.style.display="flex"; out.innerHTML=`<span class="muted" style="font-size:13px">Your coach is reading your answer and your story…</span>`;
+    try{
+      const d=await aiCall("/reframe",{kind:opts.kind, question:opts.question||"", answer, segment:opts.segment||"", hint:opts.hint||"", length:opts.length||"", tone:tone(), profile:aiProfile(), story:aiStory()});
+      out.innerHTML=`<span class="label">✨ Reframed · <span class="tn"></span></span><p class="serif" style="margin:0;font-size:16px;line-height:1.5;color:var(--royal)"></p>
+        <span style="font-size:12px"><b class="fm"></b> <span class="muted wy"></span></span><ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.45" class="ch"></ul>
+        <span class="fu" style="font-size:13px"></span>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><button class="chip on" type="button" style="height:36px;font-size:13px">Use this</button><button class="chip" type="button" style="height:36px;font-size:13px">↻ Another version</button><button class="chip" type="button" style="height:36px;font-size:13px">Practice the follow-up</button></div>
+        <span class="muted lf" style="font-size:11px"></span>`;
+      out.querySelector(".tn").textContent=(AI_TONES.find(t=>t[0]===tone())||[0,""])[1];
+      out.querySelector("p").textContent=d.reframed;
+      out.querySelector(".fm").textContent=d.formula?d.formula+":":""; out.querySelector(".wy").textContent=d.why||"";
+      (d.changes||[]).forEach(c=>{ const li=document.createElement("li"); li.textContent=c; out.querySelector(".ch").appendChild(li); });
+      out.querySelector(".fu").textContent = d.followup ? "Judge may ask next: "+d.followup : "";
+      out.querySelector(".lf").textContent = typeof d.left==="number" ? `${d.left} AI coachings left today` : "";
+      const [use, again, fu]=out.querySelectorAll(".row button");
+      use.onclick=()=>{ opts.setAnswer(d.reframed); toast("Updated — now say it out loud 👑"); };
+      again.onclick=run;
+      fu.style.display=d.followup?"":"none"; fu.onclick=()=>{ coRet="prep"; openCoach(d.followup, "Follow-up", ""); };
+    }catch(e){ if(e.message) out.innerHTML=`<span style="font-size:13px;color:#9B2C2C"></span>`, out.firstChild.textContent=e.message; else out.style.display="none"; }
+    go.disabled=false; go.textContent="✨ Reframe with AI";
+  };
+  go.onclick=()=>{ if(!opened){ opened=true; optsEl.style.display="flex"; drawTones(); go.textContent="✨ Reframe now"; return; } run(); };
+  return box;
+}
+// Sort my own question into my pageant's segments (AI when signed in; simple word match otherwise).
+const SEG_THEMES = [
+  [/climate|environment|sustainab/i, /\b(climate|plastic|pollution|environment\w*|river|water|waste|recycl\w*|green|trees?|planet|sustainab\w*|carbon|heat)\b/i],
+  [/artificial intelligence|technology|digital/i, /\b(ai|artificial|robots?|technolog\w*|digital|internet|social media|online|data|apps?|phones?|screen)\b/i],
+  [/global|economy|culture|humanity/i, /\b(global|war|peace|economy|countries|nations?|culture\w*|refugees?|humanity|united nations)\b/i],
+  [/hypothetical|quick/i, /^(if |imagine|suppose)|\bif you (were|could|had)\b|\bwhich would you\b/i],
+  [/difficult|controversial|ethical/i, /\b(controvers\w*|ethic\w*|cheat\w*|lie|lying|wrong|abortion|religion|politic\w*|unfair)\b/i],
+  [/society|national|india,/i, /\b(society|government|poverty|literacy|corruption|caste|rural|villages?|policy|crime|safety)\b/i],
+  [/womanhood|marriage|motherhood/i, /\b(marriage|married|husband|mother\w*|children|kids|wife|in-laws?|family)\b/i],
+  [/crown|representation/i, /\b(crown|title|reign|represent\w*|ambassador|sash|win)\b/i]
+];
+function localSegmentFor(q){
+  const segs=(S.pack&&S.pack.segments)||[]; let best=-1, bs=0;
+  const Q=[...contentWords(q)].map(w=>w.replace(/s$/,""));
+  segs.forEach((s,i)=>{ const name=[...contentWords(s.name+" "+s.judges)].map(w=>w.replace(/s$/,"")), body=[...contentWords(s.qs.join(" "))].map(w=>w.replace(/s$/,""));
+    const N=new Set(name), B=new Set(body), COMMON=new Set(["india","indian","world","marvelou","woman","women"]); let sc=0;
+    Q.forEach(w=>{ if(N.has(w)) sc+=COMMON.has(w)?1:3; else if(B.has(w)) sc+=1; });
+    SEG_THEMES.forEach(([segRe, qRe])=>{ if(segRe.test(s.name) && qRe.test(q)) sc+=5; });
+    if(sc>bs){ bs=sc; best=i; } });
+  return best;
+}
+async function addOwnQuestion(q){
+  q=q.slice(0,240);
+  if(S.pack && S.pack.segments && S.pack.segments.length){
+    let seg=-1, tip="";
+    try{ const d=await aiCall("/categorize",{question:q, segments:S.pack.segments.map(s=>s.name+" — "+s.judges)}); seg=d.segment; tip=d.tip||""; }
+    catch(e){ seg=localSegmentFor(q); }
+    if(seg>=0){ const s=S.pack.segments[seg]; if(!s.qs.includes(q)){ s.qs.push(q); s.tips=s.tips||[]; s.tips[s.qs.length-1]=tip; } save(); prSource="pack"; renderPrQA(); toast(`Added to segment ${seg+1}: ${s.name}`); return; }
+  }
+  S.myQs=S.myQs||[]; if(!S.myQs.includes(q)) S.myQs.push(q); save(); prSource="own"; renderPrQA(); toast("Question added");
+}
+
+$("deTalk").after(aiPanel({kind:"diary", question:"My pageant diary entry", getAnswer:()=>$("deWhat").value, setAnswer:v=>{ $("deWhat").value=v; }}));
 /* ---------- boot ---------- */
 applyPath();
 renderWelcome();
@@ -1947,7 +2041,7 @@ if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
 /* ---------- updates: always pick up the newest version ---------- */
-const APP_VERSION = 20;
+const APP_VERSION = 21;
 let swReg = null;
 if("serviceWorker" in navigator && location.protocol!=="file:"){
   window.addEventListener("load",()=>{

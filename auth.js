@@ -73,6 +73,8 @@ if (!cfg) {
         }
       },
       async signOut(){ await signOut(auth); },
+      // Short-lived proof of who she is, sent to the AI coach server (never stored).
+      async idToken(){ return current ? await current.getIdToken() : null; },
       async deleteAccount(){
         if (!current) return;
         await deleteDoc(doc(db, "users", current.uid));
