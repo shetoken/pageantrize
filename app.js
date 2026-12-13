@@ -63,7 +63,7 @@ function liveStreak(){ const y=new Date(Date.now()-86400000).toISOString().slice
 /* ---------- readiness ---------- */
 const CHECKS = [
   ["intro","I can deliver my introduction in 10, 30 and 60 seconds"],
-  ["walk","I practised my walk and stance in finale heels this week"],
+  ["walk","I practiced my walk and stance in finale heels this week"],
   ["looks","My looks for every round are planned"],
   ["packed","My pageant bags are packed (incl. emergency kit)"]
 ];
@@ -75,8 +75,8 @@ function readiness(){
   const presence = S.checks.walk ? 100 : 0;
   const look = ((S.checks.looks?50:0)+(S.checks.packed?50:0));
   const areas = [["Crown ladder",ladder,"Win more rounds on the Stage."],["Q&A practice",qa,"Answer a few more questions out loud — aim for 30+."],
-    ["Daily habit",habit,"Practise a little every day to build your streak."],["Introduction",intro,"Prepare 10, 30 and 60-second versions of your introduction."],
-    ["Walk & posture",presence,"Practise your walk and stance in your finale heels."],["Look & logistics",look,"Plan your looks and pack your pageant bags."]];
+    ["Daily habit",habit,"Practice a little every day to build your streak."],["Introduction",intro,"Prepare 10, 30 and 60-second versions of your introduction."],
+    ["Walk & posture",presence,"Practice your walk and stance in your finale heels."],["Look & logistics",look,"Plan your looks and pack your pageant bags."]];
   const overall = Math.round(areas.reduce((a,x)=>a+x[1],0)/areas.length);
   return {areas, overall};
 }
@@ -157,7 +157,7 @@ function animateWave(on){
 function runPhase(){
   clearInterval(timer);
   if(R.phase==="think"){
-    let t=5; $("rTime").textContent=t; $("rTimeSub").textContent="to think"; $("rPhase").textContent="Organise your thoughts — silence is fine";
+    let t=5; $("rTime").textContent=t; $("rTimeSub").textContent="to think"; $("rPhase").textContent="Organize your thoughts — silence is fine";
     setRing(0); $("rMain").textContent="Start answering now";
     timer=setInterval(()=>{ t--; $("rTime").textContent=t; setRing((5-t)/5); if(t<=0){ R.phase="answer"; runPhase(); } },1000);
   } else if(R.phase==="answer"){
@@ -239,7 +239,7 @@ function scoreUpdate(){
     R.win = overall>=4.0;
     badge = R.win ? "Sash earned" : "Keep going";
     main = R.win ? "Collect your sash" : "Save & try another";
-  } else { R.win=false; badge = overall>=4.3 ? "Crown-worthy" : overall>=4 ? "Strong answer" : "Keep practising"; main="Save & continue"; }
+  } else { R.win=false; badge = overall>=4.3 ? "Crown-worthy" : overall>=4 ? "Strong answer" : "Keep practicing"; main="Save & continue"; }
   $("scBadge").textContent = badge;
   $("scBadge").style.cssText = badge ? `padding:10px 14px;border-radius:22px;font-size:14px;font-weight:700;${R.win||badge==="Crown-worthy"?"background:rgba(212,175,55,.18);border:1px solid #D4AF37;color:#F1D886":"background:rgba(255,255,255,.12);color:#EFE6F7"}` : "";
   $("scFix").textContent = fix;
@@ -485,7 +485,7 @@ function renderMe(){
   const entries=Object.entries(S.bank||{});
   if(!entries.length){ bk.innerHTML=`<div class="muted" style="font-size:14px">Tap “Coach me” after any answer to build and save your best version here.</div>`; }
   entries.reverse().forEach(([q,e])=>{ const d=document.createElement("details"); d.style.cssText="border-bottom:1px solid #F0E8F5;padding:8px 0";
-    d.innerHTML=`<summary style="cursor:pointer;font-size:14px;font-weight:600"></summary><p style="margin:8px 0 6px;font-size:14px;line-height:1.5"></p><div class="row between"><span class="muted" style="font-size:12px"></span><button class="chip" style="height:36px;font-size:13px">Practise again</button></div>`;
+    d.innerHTML=`<summary style="cursor:pointer;font-size:14px;font-weight:600"></summary><p style="margin:8px 0 6px;font-size:14px;line-height:1.5"></p><div class="row between"><span class="muted" style="font-size:12px"></span><button class="chip" style="height:36px;font-size:13px">Practice again</button></div>`;
     d.querySelector("summary").textContent=q; d.querySelector("p").textContent=[e.point,e.reason,e.close].filter(Boolean).join(" ");
     d.querySelector(".muted").textContent=`Best: ${e.best.secs} s · ${e.best.fillers} fillers · ${Number(e.best.score).toFixed(1)}`;
     d.querySelector("button").onclick=()=>openCoach(q, e.cat, ""); bk.appendChild(d); });
