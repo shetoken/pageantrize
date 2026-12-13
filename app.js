@@ -69,7 +69,8 @@ function renderWelcome(){
 }
 $("wAge").onchange=()=>{ $("wBegin").disabled = !$("wAge").checked; };
 $("wBegin").onclick=()=>{ if(!$("wAge").checked){ toast("PageantRize is for adults 18+"); return; }
-  S.name=$("wName").value.trim(); S.finale=$("wDate").value; S.adult=true; S.adultAt=today(); S.setup=true; save(); show("home"); };
+  S.name=$("wName").value.trim(); S.finale=$("wDate").value; S.adult=true; S.adultAt=today(); S.setup=true; save();
+  if(needsLogin()){ show("login"); renderLogin(); } else show("home"); };
 
 /* ---------- streak ---------- */
 function touchStreak(){
@@ -640,7 +641,31 @@ function renderAccount(){
     $("acIn").onclick=async()=>{ try{ await window.PRAuth.signIn(); }catch(e){ toast("Sign-in didn’t finish — please try again"); } };
   }
 }
-window.addEventListener("pr-auth", e=>{ authState=e.detail; renderAccount(); });
+// Sign-in gate: once Firebase is configured, everyone signs in after the welcome screen.
+const AUTH_ON = !!window.PR_FIREBASE;
+let offlineOk=false;
+function needsLogin(){ return AUTH_ON && S.setup && !offlineOk && !authState.user; }
+function renderLogin(){
+  const st=authState.state, btn=$("lgGoogle");
+  if(st==="signed-out"){ btn.disabled=false; $("lgLabel").textContent="Continue with Google"; $("lgMsg").textContent=""; $("lgOffline").style.display="none"; }
+  else if(st==="off" || st==="error"){ btn.disabled = st==="off"; $("lgLabel").textContent="Continue with Google"; $("lgMsg").textContent = st==="off" ? "Can’t reach sign-in right now (are you offline?)." : "Sign-in didn’t finish — please try again."; $("lgOffline").style.display=""; }
+  else { btn.disabled=true; $("lgLabel").textContent="Checking your account…"; }
+}
+$("lgGoogle").onclick=async()=>{
+  if(!window.PRAuth) return;
+  $("lgGoogle").disabled=true; $("lgLabel").textContent="Opening Google…";
+  try{ await window.PRAuth.signIn(); }catch(e){ authState={state:"error",user:null}; renderLogin(); }
+};
+$("lgOffline").onclick=()=>{ offlineOk=true; show("home"); toast("Offline for now — sign in later from Me"); };
+window.addEventListener("pr-auth", e=>{
+  const was=authState.user; authState=e.detail; renderAccount();
+  const active=((document.querySelector(".screen.active")||{}).id||"").replace("s-","");
+  if(authState.user){
+    if(!S.name && authState.user.displayName){ S.name=authState.user.displayName.split(" ")[0]; save(); }
+    if(active==="login"){ show("home"); if(!was) toast(`Welcome, ${S.name||"queen"} 👑`); }
+  } else if(needsLogin() && active!=="welcome"){ show("login"); }
+  if(active==="login" || needsLogin()) renderLogin();
+});
 
 /* ---------- my pageant path ---------- */
 function renderPath(){
@@ -658,6 +683,8 @@ $("mPathSave").onclick=()=>{
 /* ---------- boot ---------- */
 applyPath();
 renderWelcome();
-show(S.setup ? "home" : "welcome");
+if(!S.setup) show("welcome");
+else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
+else show("home");
 if("serviceWorker" in navigator && location.protocol!=="file:"){ window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{})); }
 })();

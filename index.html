@@ -125,6 +125,21 @@
   </div>
 </section>
 
+<!-- SIGN IN (required once Firebase is configured) -->
+<section class="screen dark" id="s-login" style="justify-content:space-between">
+  <div style="display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding-top:48px">
+    <svg width="80" height="58" viewBox="0 0 100 72" aria-hidden="true"><polygon points="6,58 6,26 17,42 28,20 39,42 50,10 61,42 72,20 83,42 94,26 94,58" fill="#D4AF37"/><rect x="6" y="61" width="88" height="7" rx="2" fill="#D4AF37"/></svg>
+    <h1 class="serif" style="font-size:32px;line-height:1.15">Sign in to start<br>your journey</h1>
+    <p class="muted" style="margin:0;max-width:300px">Your crowns, story, diary and answers are saved to your account — safe on every device, and ready for your friends’ pageants.</p>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <button class="btn white" id="lgGoogle" style="gap:10px" disabled><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2.1 5.1-4.4 6.7v5.5h7.1c4.2-3.8 6.5-9.5 6.5-16.2z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.5v5.7C8.1 41.1 15.5 46 24 46z"/><path fill="#FBBC05" d="M11.8 28.3c-.4-1.3-.7-2.7-.7-4.3s.3-3 .7-4.3V14H4.5C3 17 2 20.4 2 24s1 7 2.5 10l7.3-5.7z"/><path fill="#EA4335" d="M24 10.8c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.5 2 8.1 6.9 4.5 14l7.3 5.7c1.7-5.2 6.5-8.9 12.2-8.9z"/></svg><span id="lgLabel">Checking your account…</span></button>
+    <p id="lgMsg" class="muted" style="text-align:center;font-size:13px;margin:0;min-height:18px" aria-live="polite"></p>
+    <button class="btn outline" id="lgOffline" style="display:none">Continue offline for now</button>
+    <p class="muted" style="text-align:center;font-size:12px;margin:0">We only use your name and email to run your account. <a href="privacy.html" style="color:#F1D886">Privacy policy</a></p>
+  </div>
+</section>
+
 <!-- HOME -->
 <section class="screen has-tabs" id="s-home">
   <div class="row between">

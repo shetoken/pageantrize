@@ -1,5 +1,5 @@
 // PageantRize offline support: app shell cached on install; fonts cached as they load.
-const VERSION = "pr-v7";
+const VERSION = "pr-v8";
 const SHELL = ["./", "index.html", "app.js", "questions.js", "manifest.webmanifest", "privacy.html", "firebase-config.js", "auth.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 

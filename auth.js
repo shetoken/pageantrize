@@ -59,10 +59,18 @@ if (!cfg) {
 
     window.PRAuth = {
       async signIn(){
+        // Pop-up first everywhere (redirects often lose the result in iPhone home-screen apps);
+        // fall back to a full-page redirect only if pop-ups aren't possible.
         try {
-          if (standalone) await signInWithRedirect(auth, provider);   // home-screen app: full-page sign-in
-          else await signInWithPopup(auth, provider);
-        } catch (e) { ui.set("error", null); throw e; }
+          await signInWithPopup(auth, provider);
+        } catch (e) {
+          const code = (e && e.code) || "";
+          if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") { ui.set("signed-out", null); throw e; }
+          if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment" || standalone) {
+            try { await signInWithRedirect(auth, provider); return; } catch (e2) { ui.set("error", null); throw e2; }
+          }
+          ui.set("error", null); throw e;
+        }
       },
       async signOut(){ await signOut(auth); },
       async deleteAccount(){
