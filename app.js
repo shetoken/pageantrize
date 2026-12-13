@@ -849,7 +849,7 @@ function pillarDrafts(){
   const who = [`I’m ${name}${x.from?` from ${x.p.from}`:""}${x.live&&x.live!==x.from?`, now living in ${x.p.live}`:""}.`,
     x.rolesP ? `I’m ${x.rolesP}.` : ""].filter(Boolean).join(" ");
   const journey = m ? `${m.text.trim()}${lesson}` : L ? `${L[1]} ${L[2]}` : "";
-  const now = x.profPhrase ? `Today I’m ${x.profPhrase}${x.p.nowDoing?`, and ${x.p.nowDoing.replace(/\.$/,"")}`:""}.` : (x.p.nowDoing||"");
+  const now = x.profPhrase ? `Today I’m ${x.profPhrase}.${x.p.nowDoing?` Right now I’m ${x.p.nowDoing.replace(/\.$/,"")}.`:""}` : (x.p.nowDoing||"");
   const purpose = [cause ? `I’m here to champion ${cause}.` : "", L ? L[4] : "", x.style ? x.style.closer : ""].filter(Boolean).join(" ");
   return {who, journey, now, purpose};
 }
@@ -895,6 +895,7 @@ function renderPersonaCard(){
 async function loadPersonaPhoto(){ try{ const list=await MediaDB.byEntry("persona"); if(psPhotoUrl) URL.revokeObjectURL(psPhotoUrl); psPhotoUrl = list.length ? URL.createObjectURL(list[list.length-1].blob) : null; }catch(e){ psPhotoUrl=null; } }
 async function openPersona(){
   const p=P_();
+  if($("psNow")) $("psNow").value=p.nowDoing||"";
   $("psFrom").value=p.from||""; $("psLive").value=p.live||""; $("psProfOwn").value=p.profOwn||""; $("psCause").value=p.cause||""; $("psWordsIn").value=p.words||"";
   const pb=$("psProf"); pb.innerHTML=""; PL.professions.forEach(pr=>chipToggle(pb, pr.label, p.prof===pr.id, false, ()=>{ p.prof = p.prof===pr.id ? "" : pr.id; [...pb.children].forEach(c=>c.classList.toggle("on", PL.professions.find(z=>z.label===c.textContent).id===p.prof)); renderPersonaCard(); }));
   const rb=$("psRoles"); rb.innerHTML=""; PL.roles.forEach(r=>chipToggle(rb, r, (p.roles||[]).includes(r), true, (e)=>{ p.roles=p.roles||[]; const i=p.roles.indexOf(r); if(i>=0) p.roles.splice(i,1); else p.roles.push(r); e.currentTarget.classList.toggle("on"); renderPersonaCard(); }));
@@ -1125,12 +1126,32 @@ const QUOTES = [
   ["Trust thyself: every heart vibrates to that iron string.", "Ralph Waldo Emerson, Self-Reliance"],
   ["A journey of a thousand miles begins with a single step.", "Lao Tzu, Tao Te Ching"]
 ];
+// For the days a Mrs contestant asks herself “why am I here?”
+const WHY_NOTES = [
+  "Why am I here? Because after years of putting everyone first, I chose to put my dreams on the list too.",
+  "Mrs pageantry gives married women a stage that says: your story didn’t end at marriage — it got deeper.",
+  "You’re here to find your voice again. Every rehearsal is you saying, “I still matter.”",
+  "Many women come to Mrs pageants feeling invisible — and leave seen, heard and celebrated.",
+  "Your children are watching you chase a dream. That lesson is worth more than any crown.",
+  "This is where a homemaker, a doctor and a CEO stand side by side as equals. You belong in that lineup.",
+  "Pageant training builds skills for life: speaking with confidence, walking into any room, telling your story.",
+  "You’re building a sisterhood of women who understand exactly what your journey has been.",
+  "Mrs pageants turn a woman’s platform into action — your cause gets a microphone.",
+  "You’re here to prove “too late” is a myth. Women find themselves again at 30, 40, 50 and beyond.",
+  "Every time you practice your intro, you’re rewriting the story you tell yourself.",
+  "You’re not here to be perfect. You’re here to be powerful, and to show other women they can be too.",
+  "The confidence you build here follows you home — into your work, your family and your community.",
+  "Some women come for the crown and leave with something bigger: themselves.",
+  "You are here because someone needs to see a woman like you on that stage."
+];
 const CHEER_MODES = [
+  {id:"why", label:"My why"},
   {id:"cheer", label:"Cheer"}, {id:"gratitude", label:"Gratitude"}, {id:"sister", label:"Sisterhood"}, {id:"quote", label:"Quotes"}
 ];
 function inPageantWeek(){ const d=daysToFinale(); return d!==null && d>=0 && d<=7; }
 function cheerPool(){
   const g=S.game||{}, m=S.cheerMode||"cheer";
+  if(m==="why") return WHY_NOTES;
   if(m==="gratitude") return GRATITUDE;
   if(m==="sister") return SISTERHOOD;
   if(m==="quote") return QUOTES.map(q=>q[0]);
@@ -1148,7 +1169,7 @@ function renderCheer(){
   if(nm && (g.role||"contestant")==="contestant" && txt.startsWith("Hey sister")) txt = txt.replace("Hey sister", "Hey "+nm);
   $("hCheerTxt").textContent = txt;
   const m=S.cheerMode||"cheer";
-  $("hCheerL").textContent = m==="gratitude" ? "Gratitude note" : m==="sister" ? "Sisterhood note" : m==="quote" ? "Words to rise by" : inPageantWeek() ? "Pageant week cheer" : "Today’s cheer";
+  $("hCheerL").textContent = m==="why" ? "Why I’m here" : m==="gratitude" ? "Gratitude note" : m==="sister" ? "Sisterhood note" : m==="quote" ? "Words to rise by" : inPageantWeek() ? "Pageant week cheer" : "Today’s cheer";
   const q = m==="quote" ? QUOTES.find(x=>x[0]===txt) : null;
   $("hCheerBy").style.display = q ? "" : "none"; $("hCheerBy").textContent = q ? "— "+q[1] : "";
   $("hCheerDiary").style.display = m==="gratitude" ? "" : "none";
@@ -1710,6 +1731,7 @@ $("mPrep").onclick=()=>openPrep();
 /* ---------- detect my persona from my story (on the phone, by clues in my own words) ---------- */
 const DETECT = {
   prof: {
+    ailead:/\b(fortune 500|ai leader|head of ai|director of ai|vp of ai|lead(ing)? (the )?ai)\b/g,
     ai:/\b(ai|a\.i\.|artificial intelligence|machine learning|data scien\w*|llms?|generative)\b/g,
     doctor:/\b(doctor|physician|surgeon|medical school|my patients|clinic|hospital)\b/g,
     nurse:/\b(nurse|nursing)\b/g,
@@ -1777,7 +1799,8 @@ function detectPersona(){
   const t=raw.toLowerCase(), out={};
   const rank=(map)=>Object.entries(map).map(([k,re])=>[k,countRe(t,re)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
   const prof=rank(DETECT.prof).map(([k,n])=>[k, k==="tech"||k==="student" ? n*0.5 : n]).sort((a,b)=>b[1]-a[1]);
-  if(prof.length>1 && prof[0][0]==="tech" && prof.some(x=>x[0]==="ai")){ const ai=prof.find(x=>x[0]==="ai"); prof.splice(prof.indexOf(ai),1); prof.unshift(ai); }   // "AI engineer" is more specific than "tech"
+  if(prof.length>1 && prof[0][0]==="tech" && prof.some(x=>x[0]==="ai"||x[0]==="ailead")){ const ai=prof.find(x=>x[0]==="ailead")||prof.find(x=>x[0]==="ai"); prof.splice(prof.indexOf(ai),1); prof.unshift(ai); }   // "AI engineer" is more specific than "tech"
+  { const al=prof.find(x=>x[0]==="ailead"); if(al && prof[0]!==al){ prof.splice(prof.indexOf(al),1); prof.unshift(al); } }
   if(prof.length){ out.prof=prof[0][0]; if(prof[1] && prof[1][1]>=prof[0][1]) out.prof2=prof[1][0]; }
   out.roles=rank(DETECT.roles).map(x=>x[0]).slice(0,4);
   const st=rank(DETECT.style); if(st.length){ out.style=st[0][0]; if(st[1]) out.style2=st[1][0]; }
@@ -1909,6 +1932,7 @@ function renderSignature(){
 }
 $("psSig").oninput=()=>{ P_().sig=$("psSig").value.trim().slice(0,40); renderPersonaCard(); };
 
+if($("psNow")) $("psNow").oninput=()=>{ P_().nowDoing=$("psNow").value.trim().slice(0,120); renderPersonaCard(); };
 /* ---------- boot ---------- */
 applyPath();
 renderWelcome();
@@ -1916,7 +1940,7 @@ if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
 /* ---------- updates: always pick up the newest version ---------- */
-const APP_VERSION = 18;
+const APP_VERSION = 19;
 let swReg = null;
 if("serviceWorker" in navigator && location.protocol!=="file:"){
   window.addEventListener("load",()=>{
