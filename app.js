@@ -850,7 +850,8 @@ function pillarDrafts(){
     x.rolesP ? `I’m ${x.rolesP}.` : ""].filter(Boolean).join(" ");
   const journey = m ? `${m.text.trim()}${lesson}` : L ? `${L[1]} ${L[2]}` : "";
   const now = x.profPhrase ? `Today I’m ${x.profPhrase}.${x.p.nowDoing?` Right now I’m ${x.p.nowDoing.replace(/\.$/,"")}.`:""}` : (x.p.nowDoing||"");
-  const purpose = [cause ? `I’m here to champion ${cause}.` : "", L ? L[4] : "", x.style ? x.style.closer : ""].filter(Boolean).join(" ");
+  const myQuote = (x.p.quote||"").trim(); const quoteLine = myQuote ? (/[.!?”"]$/.test(myQuote) ? myQuote : myQuote+".") : "";
+  const purpose = [cause ? `I’m here to champion ${cause}.` : "", L ? L[4] : "", quoteLine || (x.style ? x.style.closer : "")].filter(Boolean).join(" ");
   return {who, journey, now, purpose};
 }
 function pillarsNow(){
@@ -873,7 +874,7 @@ function renderPersonaCard(){
   renderCrownLinks(); renderSignature();
   $("psTitle").textContent = S.name ? `${S.name}` : "Your name";
   $("psTag").textContent = x.title ? x.title : "Pick what you do and your pageant style below";
-  const facts=[x.profPhrase&&x.profPhrase.replace(/^./,c=>c.toUpperCase()), x.rolesP&&x.rolesP.replace(/^./,c=>c.toUpperCase()), x.p.cause&&("Platform: "+x.p.cause), x.style&&("Superpower: "+x.style.superpower)].filter(Boolean);
+  const facts=[x.p.quote&&("“"+x.p.quote.replace(/^[“"]|[”"]$/g,"")+"”"), x.profPhrase&&x.profPhrase.replace(/^./,c=>c.toUpperCase()), x.rolesP&&x.rolesP.replace(/^./,c=>c.toUpperCase()), x.p.cause&&("Platform: "+x.p.cause), x.style&&("Superpower: "+x.style.superpower)].filter(Boolean);
   $("psFacts").innerHTML=""; facts.forEach(f=>{ const d=document.createElement("span"); d.textContent=f; $("psFacts").appendChild(d); });
   $("psWords").innerHTML=""; x.w3.forEach(w=>{ const s=document.createElement("span"); s.className="pill"; s.style.cssText="padding:4px 10px;border-radius:12px;background:rgba(212,175,55,.18);color:#F1D886;font-size:12px;font-weight:700"; s.textContent=w; $("psWords").appendChild(s); });
   $("psCard").style.background = x.style ? `linear-gradient(160deg, ${x.style.color}, #24093A)` : "var(--royal)";
@@ -896,6 +897,7 @@ async function loadPersonaPhoto(){ try{ const list=await MediaDB.byEntry("person
 async function openPersona(){
   const p=P_();
   if($("psNow")) $("psNow").value=p.nowDoing||"";
+  if($("psQuote")) $("psQuote").value=p.quote||"";
   $("psFrom").value=p.from||""; $("psLive").value=p.live||""; $("psProfOwn").value=p.profOwn||""; $("psCause").value=p.cause||""; $("psWordsIn").value=p.words||"";
   const pb=$("psProf"); pb.innerHTML=""; PL.professions.forEach(pr=>chipToggle(pb, pr.label, p.prof===pr.id, false, ()=>{ p.prof = p.prof===pr.id ? "" : pr.id; [...pb.children].forEach(c=>c.classList.toggle("on", PL.professions.find(z=>z.label===c.textContent).id===p.prof)); renderPersonaCard(); }));
   const rb=$("psRoles"); rb.innerHTML=""; PL.roles.forEach(r=>chipToggle(rb, r, (p.roles||[]).includes(r), true, (e)=>{ p.roles=p.roles||[]; const i=p.roles.indexOf(r); if(i>=0) p.roles.splice(i,1); else p.roles.push(r); e.currentTarget.classList.toggle("on"); renderPersonaCard(); }));
@@ -1731,7 +1733,7 @@ $("mPrep").onclick=()=>openPrep();
 /* ---------- detect my persona from my story (on the phone, by clues in my own words) ---------- */
 const DETECT = {
   prof: {
-    ailead:/\b(fortune 500|ai leader|head of ai|director of ai|vp of ai|lead(ing)? (the )?ai)\b/g,
+    ailead:/\b(fortune 50|fortune 500|ai leader|head of ai|director of ai|vp of ai|lead(ing)? (the )?ai)\b/g,
     ai:/\b(ai|a\.i\.|artificial intelligence|machine learning|data scien\w*|llms?|generative)\b/g,
     doctor:/\b(doctor|physician|surgeon|medical school|my patients|clinic|hospital)\b/g,
     nurse:/\b(nurse|nursing)\b/g,
@@ -1915,23 +1917,28 @@ function renderFavorites(){
     upd(); box.appendChild(wrap);
   });
 }
-function signatureIdea(){
+const REGION_ADJ = {Bengal:"Bengali", Maratha:"Marathi", Punjab:"Punjabi", Tamil:"Tamil", Kerala:"Malayali", Rajput:"Rajasthani", Deccan:"Hyderabadi", Delhi:"Dilli", Gujarati:"Gujarati"};
+function signatureIdeas(){
   const p=P_(), fav=p.fav||{}, a=(PL.favorites.animal||[]).find(x=>x[0]===fav.animal), fl=fav.flower, x=personaParts();
-  const region=regionOf(x.p.from);
-  if(a) return `The ${region?region+" ":""}${a[2]}`.trim();
-  if(fl) return `The ${region?region+" ":""}${fl.replace(/ \(.*\)$/,"")} Queen`;
-  if(x.style) return x.style.name;
-  return "";
+  const region=regionOf(x.p.from), adj=REGION_ADJ[region]||"", out=[];
+  if(a){ out.push(`The ${a[2]}`); if(adj) out.push(`The ${adj} ${a[2]}`); if(region) out.push(`The ${region} ${a[2]}`); }
+  if(fl){ const f=fl.replace(/ \(.*\)$/,""); out.push(`The ${region?region+" ":""}${f} Queen`); }
+  if(x.style) out.push(x.style.name);
+  return [...new Set(out)].filter(t=>t!==p.sig).slice(0,4);
 }
 function renderSignature(){
   const inp=$("psSig"), sug=$("psSigIdea"); if(!inp) return;
-  const p=P_(), idea=signatureIdea();
+  const p=P_(), ideas=signatureIdeas();
   if(document.activeElement!==inp) inp.value=p.sig||"";
-  sug.style.display = idea && idea!==p.sig ? "" : "none"; sug.textContent = idea ? `Use “${idea}”` : "";
-  sug.onclick=()=>{ p.sig=idea; inp.value=idea; renderSignature(); renderPersonaCard(); };
+  sug.style.display="none";
+  let box=$("psSigIdeas"); if(!box){ box=document.createElement("div"); box.id="psSigIdeas"; box.className="chips"; box.style.gap="6px"; sug.after(box); }
+  box.innerHTML="";
+  ideas.forEach(t=>{ const c=document.createElement("button"); c.type="button"; c.className="chip"; c.style.cssText="height:34px;font-size:12px;padding:0 10px"; c.textContent=t;
+    c.onclick=()=>{ p.sig=t; inp.value=t; renderSignature(); renderPersonaCard(); }; box.appendChild(c); });
 }
 $("psSig").oninput=()=>{ P_().sig=$("psSig").value.trim().slice(0,40); renderPersonaCard(); };
 
+if($("psQuote")) $("psQuote").oninput=()=>{ P_().quote=$("psQuote").value.trim().slice(0,220); renderPersonaCard(); };
 if($("psNow")) $("psNow").oninput=()=>{ P_().nowDoing=$("psNow").value.trim().slice(0,120); renderPersonaCard(); };
 /* ---------- boot ---------- */
 applyPath();
@@ -1940,7 +1947,7 @@ if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
 /* ---------- updates: always pick up the newest version ---------- */
-const APP_VERSION = 19;
+const APP_VERSION = 20;
 let swReg = null;
 if("serviceWorker" in navigator && location.protocol!=="file:"){
   window.addEventListener("load",()=>{

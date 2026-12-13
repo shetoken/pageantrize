@@ -1,7 +1,7 @@
 // PageantRize offline support.
 // App files: always ask the server first, bypassing the phone's download cache, so updates arrive
 // immediately; the saved copy is used only when offline. Fonts: cache-first.
-const VERSION = "pr-v19";
+const VERSION = "pr-v20";
 const SHELL = ["./", "index.html", "privacy.html", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
