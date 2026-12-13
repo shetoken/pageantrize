@@ -201,6 +201,10 @@
   </div>
   <div class="row between"><span class="label">My schedule</span><span class="muted" id="wkLooks" style="font-size:13px"></span></div>
   <div id="wkList" style="display:flex;flex-direction:column;gap:10px"></div>
+  <div class="card" id="wkPack" style="display:none;flex-direction:column;gap:8px">
+    <div class="row between"><span class="label">My packing list</span><span class="muted" id="wkPackCount" style="font-size:13px"></span></div>
+    <div id="wkPackList" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
   <button class="btn outline" id="wkIcs" style="height:48px">🔔 Add all to my phone calendar</button>
   <p class="muted" style="font-size:12px;margin:0;text-align:center">Your calendar reminds you 45 minutes before each event.</p>
 </section>
@@ -221,6 +225,48 @@
   <textarea id="evNotes" rows="3" placeholder="Notes — call time, what to bring, who to meet" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
   <button class="btn primary" id="evSave">Save</button>
   <button class="btn outline" id="evDelete" style="height:44px;font-size:15px;color:#9B2C2C;border-color:#E3B5B5">Delete event</button>
+</section>
+
+<!-- PREP STUDIO: my intro, my Q&A answers, recordings and a listen-to-prepare playlist -->
+<section class="screen" id="s-prep">
+  <div class="row"><button class="back" id="prBack" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="#3B1259" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h1 class="title" style="font-size:26px">My Prep Studio</h1></div>
+  <div class="chips" id="prTabs"></div>
+
+  <div id="prIntro" style="display:flex;flex-direction:column;gap:12px">
+    <p class="muted" style="margin:0;font-size:14px" id="prIntroInfo"></p>
+    <div class="row" style="gap:8px"><button class="btn outline" id="prAddMoment" style="flex:1;height:44px;font-size:14px">+ Add a story moment</button><button class="btn outline" id="prPersona" style="flex:1;height:44px;font-size:14px">My persona</button></div>
+    <div id="prIntroList" style="display:flex;flex-direction:column;gap:12px"></div>
+    <button class="btn outline" id="prRebuild" style="height:44px;font-size:14px">↻ Rebuild all three from my story</button>
+  </div>
+
+  <div id="prQA" style="display:none;flex-direction:column;gap:12px">
+    <div class="card royal" id="prPackCard" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="chips" id="prSources"></div>
+    <div id="prQList" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div class="card" style="display:flex;flex-direction:column;gap:8px">
+      <label class="label" for="prOwnQ">Add my own question</label>
+      <div class="row" style="gap:8px"><input type="text" id="prOwnQ" placeholder="e.g. What does the crown mean to you?" maxlength="160" style="flex:1"><button class="btn primary" id="prOwnAdd" style="width:80px;height:52px">Add</button></div>
+    </div>
+  </div>
+
+  <div id="prListen" style="display:none;flex-direction:column;gap:12px">
+    <div class="card royal" style="display:flex;flex-direction:column;gap:10px;align-items:stretch">
+      <span class="label" style="color:#E3C76A">Listen &amp; prepare</span>
+      <b class="serif" id="plNow" style="font-size:19px;line-height:1.35">Your playlist hears the question, then your answer.</b>
+      <span id="plSub" style="font-size:13px;opacity:.85"></span>
+      <div class="row" style="gap:8px"><button class="btn gold" id="plPlay" style="flex:1.4;height:50px">▶ Play</button><button class="btn white" id="plNext" style="flex:1;height:50px">Next ⏭</button></div>
+    </div>
+    <div class="card" style="display:flex;flex-direction:column;gap:8px">
+      <span class="label">In my playlist</span>
+      <label class="row" style="gap:10px;font-size:14px"><input type="checkbox" id="plIntros" checked style="width:20px;height:20px"> My introductions</label>
+      <label class="row" style="gap:10px;font-size:14px"><input type="checkbox" id="plAnswers" checked style="width:20px;height:20px"> My prepared answers</label>
+      <label class="row" style="gap:10px;font-size:14px"><input type="checkbox" id="plOnlyRec" style="width:20px;height:20px"> Only ones I recorded in my voice</label>
+      <label class="row" style="gap:10px;font-size:14px"><input type="checkbox" id="plQuiz" style="width:20px;height:20px"> Quiz me: pause 10 s after each question so I answer first</label>
+      <label class="row" style="gap:10px;font-size:14px"><input type="checkbox" id="plShuffle" style="width:20px;height:20px"> Shuffle</label>
+    </div>
+    <div id="plList" style="display:flex;flex-direction:column;gap:6px"></div>
+    <p class="muted" style="font-size:12px;margin:0">Answers you haven’t recorded are read aloud by your phone. Recordings stay on this phone.</p>
+  </div>
 </section>
 
 <!-- SIGN IN (required once Firebase is configured) -->
@@ -255,6 +301,10 @@
       <button class="btn outline" id="hCheerShare" style="flex:1;height:40px;font-size:14px">Send to a sister</button>
     </div>
   </div>
+  <button class="card" id="hPrep" type="button" style="display:flex;gap:14px;align-items:center;text-align:left;width:100%;font:inherit;color:var(--ink)">
+    <span style="font-size:30px" aria-hidden="true">🎙</span>
+    <span style="display:flex;flex-direction:column;gap:2px;flex:1"><span class="label">My Prep Studio</span><b style="font-size:16px">My intro · my Q&amp;A answers · listen &amp; prepare</b></span>
+  </button>
   <button class="card royal" id="hWeek" type="button" style="display:none;flex-direction:column;gap:4px;text-align:left;width:100%;font:inherit">
     <span class="label" id="hWeekL" style="color:#E3C76A">Pageant Week</span>
     <b class="serif" id="hWeekT" style="font-size:19px;line-height:1.3"></b>
@@ -436,6 +486,7 @@
 <section class="screen has-tabs" id="s-me">
   <div class="row between"><div><h1 class="title" id="mName">My readiness</h1><span class="muted" id="mMeta" style="font-size:13px"></span></div></div>
   <div class="card" id="mAccount" style="display:none"></div>
+  <button class="btn gold" id="mPrep" style="height:50px">🎙 My Prep Studio — intro, Q&amp;A, playlist</button>
   <button class="card" id="mPersona" style="text-align:left;display:flex;align-items:center;gap:14px;width:100%;color:var(--ink)"></button>
   <div class="card royal row" style="gap:16px">
     <div class="ring" id="mRing" style="width:92px;height:92px"><div style="width:76px;height:76px;background:var(--royal);font-size:24px;font-weight:700" id="mRingTxt">0%</div></div>
@@ -630,10 +681,10 @@
 <div class="toast" id="toast" role="status"></div>
 </div>
 
-<script src="questions.js?v=16"></script>
-<script src="personas.js?v=16"></script>
-<script src="firebase-config.js?v=16"></script>
-<script src="app.js?v=16"></script>
-<script type="module" src="auth.js?v=16"></script>
+<script src="questions.js?v=17"></script>
+<script src="personas.js?v=17"></script>
+<script src="firebase-config.js?v=17"></script>
+<script src="app.js?v=17"></script>
+<script type="module" src="auth.js?v=17"></script>
 </body>
 </html>

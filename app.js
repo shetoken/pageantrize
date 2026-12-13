@@ -419,9 +419,9 @@ $("coAgain").onclick=()=>{ $("coRec").click(); };
 $("coSave").onclick=()=>{
   const best=C.attempts.reduce((a,b)=>b.score>a.score?b:a, C.attempts[0]||{secs:0,fillers:0,score:0});
   S.bank[C.q]={cat:C.cat, point:$("coPoint").value.trim(), reason:$("coReason").value.trim(), close:$("coClose").value.trim(), best:{secs:best.secs,fillers:best.fillers,score:best.score}, date:today()};
-  S.answers++; touchStreak(); save(); toast("Saved to My best answers"); C=null; show("me");
+  S.answers++; touchStreak(); save(); toast("Saved to My best answers"); C=null; { const r=coRet; coRet="me"; if(r==="prep") openPrep(); else show(r); }
 };
-$("coBack").onclick=()=>{ stopCoachRec(); clearInterval(coTimer); if(C) C.rec=null; C=null; show("home"); };
+$("coBack").onclick=()=>{ stopCoachRec(); clearInterval(coTimer); if(C) C.rec=null; C=null; if(coRet==="prep"){ coRet="me"; openPrep(); } else show("home"); };
 $("scCoach").onclick=()=>{
   const q=R.q, cat=R.cat, text=R.text;
   if(R.rate.answered && R.rate.structure){ const crowned=commitRound(); if(crowned){ openCrowning(); return; } }
@@ -504,12 +504,12 @@ function renderMe(){
     d.querySelector("span").textContent=it.t; if(it.crown){ d.setAttribute("aria-label",`Share ${it.t} card`); d.onclick=()=>openCard(it.c); } cs.appendChild(d); });
   renderStory(); renderPath(); renderAccount(); renderPersonaMini();
   const bk=$("mBank"); bk.innerHTML="";
-  const entries=Object.entries(S.bank||{});
+  const entries=Object.entries(S.bank||{}).filter(([q,e])=>[e.point,e.reason,e.close].some(Boolean));
   if(!entries.length){ bk.innerHTML=`<div class="muted" style="font-size:14px">Tap “Coach me” after any answer to build and save your best version here.</div>`; }
   entries.reverse().forEach(([q,e])=>{ const d=document.createElement("details"); d.style.cssText="border-bottom:1px solid #F0E8F5;padding:8px 0";
     d.innerHTML=`<summary style="cursor:pointer;font-size:14px;font-weight:600"></summary><p style="margin:8px 0 6px;font-size:14px;line-height:1.5"></p><div class="row between"><span class="muted" style="font-size:12px"></span><button class="chip" style="height:36px;font-size:13px">Practice again</button></div>`;
     d.querySelector("summary").textContent=q; d.querySelector("p").textContent=[e.point,e.reason,e.close].filter(Boolean).join(" ");
-    d.querySelector(".muted").textContent=`Best: ${e.best.secs} s · ${e.best.fillers} fillers · ${Number(e.best.score).toFixed(1)}`;
+    d.querySelector(".muted").textContent = e.best ? `Best: ${e.best.secs} s · ${e.best.fillers} fillers · ${Number(e.best.score).toFixed(1)}` : "Written in Prep Studio";
     d.querySelector("button").onclick=()=>openCoach(q, e.cat, ""); bk.appendChild(d); });
   $("mSound").checked=S.sound;
 }
@@ -1171,6 +1171,7 @@ function nextEvent(){
   return wkEvents().slice().sort(evSort).find(e=>e.date && (e.date>t || (e.date===t && (!e.time || (e.end||e.time)>=hm))));
 }
 function renderWeek(){
+  renderPackList();
   const list=wkEvents().slice().sort(evSort), box=$("wkList"); box.innerHTML="";
   const nx=nextEvent(), now=$("wkNow");
   if(nx){
@@ -1409,6 +1410,245 @@ function renderWeekPeek(){
 $("hWeek").onclick=()=>{ weekFrom="home"; openWeek(); };
 $("dWeek").onclick=()=>{ weekFrom="diary"; openWeek(); };
 
+/* ---------- Prep Studio: intro from my story, Q&A answers, voice recordings, playlist ---------- */
+let coRet = "me", prTab = "intro", prSource = null;
+function qKey(q){ let h=0; for(const c of String(q)) h=(h*31+c.charCodeAt(0))|0; return "q"+(h>>>0).toString(36); }
+function bankText(q){ const e=(S.bank||{})[q]; return e ? [e.point,e.reason,e.close].filter(Boolean).join(" ").trim() : ""; }
+function setBankText(q, cat, text){
+  S.bank=S.bank||{}; const e=S.bank[q];
+  if(!text){ if(e && !e.best) delete S.bank[q]; else if(e){ e.point=""; e.reason=""; e.close=""; } return; }
+  S.bank[q] = Object.assign({}, e||{}, {cat:cat||(e&&e.cat)||"Q&A", point:text, reason:"", close:"", date:today()});
+}
+const Rec = { get(key){ return MediaDB.tx("readonly", s=>s.get("aud-"+key)).catch(()=>null); },
+  async has(key){ return !!(await this.get(key)); },
+  put(key, blob){ return MediaDB.put({id:"aud-"+key, entry:"audio", key, type:"audio", blob, created:Date.now()}); },
+  del(key){ return MediaDB.del("aud-"+key); } };
+let recState = null, recKeysCache = new Set();
+async function refreshRecKeys(){ try{ const l=await MediaDB.byEntry("audio"); recKeysCache=new Set(l.map(x=>x.key)); }catch(e){ recKeysCache=new Set(); } }
+async function recToggle(key, btn, onDone){
+  if(recState){ const same=recState.key===key; recState.mr.stop(); if(same) return; }
+  if(!navigator.mediaDevices || !window.MediaRecorder){ toast("Recording isn’t supported on this browser"); return; }
+  let stream; try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); }catch(e){ toast("Allow the microphone to record"); return; }
+  const type = ["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(t=>MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+  const mr = new MediaRecorder(stream, type?{mimeType:type}:undefined), chunks=[]; const label=btn.textContent;
+  recState={key, mr, btn};
+  mr.ondataavailable=e=>{ if(e.data && e.data.size) chunks.push(e.data); };
+  mr.onstop=async ()=>{ stream.getTracks().forEach(t=>t.stop()); clearTimeout(recState&&recState.t); recState=null; btn.textContent=label; btn.classList.remove("on");
+    const blob=new Blob(chunks,{type:mr.mimeType||type||"audio/mp4"});
+    if(blob.size>1500){ await Rec.put(key, blob); recKeysCache.add(key); toast("Saved in your voice 🎙"); }
+    if(onDone) onDone(); };
+  mr.start(); btn.textContent="■ Stop"; btn.classList.add("on");
+  recState.t=setTimeout(()=>{ if(recState && recState.mr===mr) mr.stop(); }, 90000);
+}
+let playEl = null;
+async function playRec(key){ const r=await Rec.get(key); if(!r){ toast("Record it first"); return; } stopAllAudio(); playEl=new Audio(URL.createObjectURL(r.blob)); playEl.play().catch(()=>{}); }
+function stopAllAudio(){ try{ speechSynthesis.cancel(); }catch(e){} if(playEl){ playEl.pause(); playEl=null; } }
+
+function prRenderTabs(){
+  const box=$("prTabs"); box.innerHTML="";
+  [["intro","My intro"],["qa","My Q&A"],["listen","Listen 🎧"]].forEach(([id,l])=>{ const b=document.createElement("button"); b.type="button"; b.className="chip"+(prTab===id?" on":""); b.textContent=l;
+    b.onclick=()=>{ prTab=id; stopPlaylist(); prRender(); }; box.appendChild(b); });
+}
+async function prRender(){
+  await refreshRecKeys();
+  prRenderTabs();
+  $("prIntro").style.display = prTab==="intro" ? "flex" : "none";
+  $("prQA").style.display = prTab==="qa" ? "flex" : "none";
+  $("prListen").style.display = prTab==="listen" ? "flex" : "none";
+  if(prTab==="intro") renderPrIntro(); else if(prTab==="qa") renderPrQA(); else renderPlaylist();
+}
+function openPrep(tab){ if(tab) prTab=tab; show("prep"); prRender(); }
+$("prBack").onclick=()=>{ stopPlaylist(); if(recState) recState.mr.stop(); show("home"); };
+
+/* intro */
+function ensureIntros(force){
+  S.intros=S.intros||{};
+  const drafts=personaIntros();
+  S.introsEdited=S.introsEdited||{}; if(force) S.introsEdited={};
+  drafts.forEach(([label,text,secs])=>{ if(force || !S.intros[secs] || !S.introsEdited[secs]) S.intros[secs]=text; });
+}
+function renderPrIntro(){
+  ensureIntros(false);
+  const st=(S.story||[]).length, hasP=!!(S.persona&&(S.persona.prof||S.persona.profOwn||S.persona.style));
+  $("prIntroInfo").textContent = st ? `Built from your persona and ${st} story moment${st===1?"":"s"}. Edit the words until they sound like you, then record them.`
+    : "Add 2–3 key moments from your life and your intro will be built from your real story. Edit freely — it’s yours.";
+  if(!hasP) $("prIntroInfo").textContent += " Tip: set up your persona too (what you do, where you’re from, your cause).";
+  const box=$("prIntroList"); box.innerHTML="";
+  [[10,"10-second"],[30,"30-second"],[60,"60-second"]].forEach(([secs,label])=>{
+    const key="intro"+secs, d=document.createElement("div"); d.className="card"; d.style.cssText="display:flex;flex-direction:column;gap:8px";
+    d.innerHTML=`<div class="row between"><b style="font-size:15px"></b><span class="muted" style="font-size:12px"></span></div>
+      <textarea rows="${secs===10?3:secs===30?5:8}" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px/1.5 Inter,sans-serif;resize:vertical"></textarea>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="chip on" style="height:38px;font-size:13px">Practice</button><button class="chip" style="height:38px;font-size:13px">🎙 Record</button><button class="chip" style="height:38px;font-size:13px">▶ My voice</button></div>`;
+    const ta=d.querySelector("textarea"), meta=d.querySelector(".muted"), [pr,rc,pl]=d.querySelectorAll("button");
+    d.querySelector("b").textContent=label+" introduction"; ta.value=S.intros[secs]||"";
+    const upd=()=>{ const n=wc(ta.value), est=Math.round(n/2.5); meta.textContent=`${n} words · about ${est} s${est>secs*1.25?" — trim a little":""}`; };
+    upd(); ta.oninput=()=>{ upd(); S.intros[secs]=ta.value; S.introsEdited[secs]=1; clearTimeout(ta._t); ta._t=setTimeout(save,600); };
+    pr.onclick=()=>{ S.intros[secs]=ta.value; save(); coRet="prep"; openCoach(`Introduce yourself in about ${secs} seconds.`, "Introduction", ta.value); };
+    rc.onclick=()=>recToggle(key, rc, ()=>{ pl.style.display=""; });
+    pl.style.display = recKeysCache.has(key) ? "" : "none"; pl.onclick=()=>playRec(key);
+    box.appendChild(d);
+  });
+}
+$("prRebuild").onclick=()=>{ if(!confirm("Replace all three intros with fresh drafts from your persona and story?")) return; ensureIntros(true); save(); renderPrIntro(); toast("Rebuilt from your story"); };
+$("prAddMoment").onclick=()=>{ show("me"); const d=$("mStoryAdd"); if(d){ d.open=true; setTimeout(()=>d.scrollIntoView({behavior:"smooth",block:"center"}),200); } };
+$("prPersona").onclick=()=>{ if(typeof openPersona==="function") openPersona(); };
+
+/* Q&A */
+function prSources(){
+  const list=[]; if(S.pack && S.pack.segments) list.push(["pack", (S.game&&S.game.name)||"My pageant’s bank"]);
+  list.push(["app","PageantRize questions"], ["own","My questions"], ["ready","Prepared ✓"]);
+  return list;
+}
+function packQs(){ const o=[]; ((S.pack&&S.pack.segments)||[]).forEach((s,i)=>s.qs.forEach(q=>o.push({q, cat:s.name, seg:i}))); return o; }
+function appQs(){ return (window.PR_QUESTIONS||[]).map(([cat,q])=>({q,cat})); }
+function ownQs(){ return (S.myQs||[]).map(q=>({q, cat:"My questions"})); }
+function renderPackCard(){
+  const c=$("prPackCard");
+  if(S.pack && S.pack.segments){
+    const all=packQs(), done=all.filter(x=>bankText(x.q)).length;
+    c.innerHTML=`<span class="label" style="color:#E3C76A">My private question bank</span><b class="serif" style="font-size:18px"></b><span style="font-size:13px;opacity:.9"></span><div style="height:8px;border-radius:4px;background:rgba(255,255,255,.18)"><div style="height:8px;border-radius:4px;background:#D4AF37;width:0"></div></div>`;
+    c.children[1].textContent=`${done} of ${all.length} answers prepared`; c.children[2].textContent=`${S.pack.segments.length} segments · tap a segment to see what the judges want to learn`;
+    c.children[3].firstElementChild.style.width=Math.round(done/Math.max(1,all.length)*100)+"%";
+  } else {
+    c.innerHTML=`<span class="label" style="color:#E3C76A">Your pageant’s own questions</span><span style="font-size:14px;line-height:1.45">Have a private question bank from your pageant or class? Load it here. It’s saved only to your own account, never shared.</span><label class="btn gold" style="height:46px;cursor:pointer;font-size:15px">Load my private prep pack<input type="file" id="prPackFile" accept=".json,application/json" style="display:none"></label>`;
+    $("prPackFile").onchange=prLoadPack;
+  }
+}
+async function prLoadPack(ev){
+  const f=ev.target.files[0]; ev.target.value=""; if(!f) return;
+  try{ const p=JSON.parse(await f.text()); if(!p || !Array.isArray(p.segments) || !p.segments.length) throw 0;
+    S.pack={v:p.v||1, name:String(p.name||"My prep pack").slice(0,80),
+      segments:p.segments.slice(0,20).map(s=>({name:String(s.name||"").slice(0,90), judges:String(s.judges||"").slice(0,200), tip:String(s.tip||"").slice(0,300), qs:(s.qs||[]).slice(0,40).map(q=>String(q).slice(0,240))})),
+      packing:(p.packing||[]).slice(0,12).map(b=>({bag:String(b.bag||"").slice(0,60), note:String(b.note||"").slice(0,200), items:(b.items||[]).slice(0,60).map(x=>String(x).slice(0,240))})),
+      hero:(p.hero||[]).slice(0,6), pillars:(p.pillars||[]).slice(0,6)};
+    prSource="pack"; save(); renderPrQA(); toast("Your private prep pack is loaded 👑");
+  }catch(e){ toast("That file isn’t a prep pack"); }
+}
+function storyHint(q){
+  const st=S.story||[]; if(!st.length) return null;
+  const r=st.map(m=>({m,s:overlap(q, m.title+" "+m.text+" "+m.lesson)})).sort((a,b)=>b.s-a.s)[0];
+  return r.s>0 ? r.m : null;
+}
+function qRow(item){
+  const {q,cat}=item, key=qKey(q), txt=bankText(q), d=document.createElement("details");
+  d.className="card"; d.style.cssText="padding:10px 14px";
+  d.innerHTML=`<summary style="cursor:pointer;display:flex;gap:8px;align-items:flex-start;list-style:none"><span style="font-size:14px;font-weight:600;flex:1;line-height:1.4"></span><span style="font-size:12px;white-space:nowrap"></span></summary>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+      <textarea rows="4" placeholder="Point → reason or story → close. 10–15 seconds (about 30–40 words)." style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px/1.5 Inter,sans-serif;resize:vertical"></textarea>
+      <div class="hint"></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="chip on" style="height:36px;font-size:13px">Save</button><button class="chip" style="height:36px;font-size:13px">Coach me</button><button class="chip" style="height:36px;font-size:13px">🎙 Record</button><button class="chip" style="height:36px;font-size:13px">▶ My voice</button></div>
+      <span class="muted" style="font-size:12px"></span>
+    </div>`;
+  const [qs, badge]=d.querySelector("summary").children, ta=d.querySelector("textarea"), hint=d.querySelector(".hint"), meta=d.querySelector(".muted");
+  const [sv,co,rc,pl]=d.querySelectorAll("button");
+  qs.textContent=q; ta.value=txt;
+  const badgeUpd=()=>{ const has=!!bankText(q), r=recKeysCache.has(key); badge.textContent=(has?"✓":"")+(r?" 🎙":""); badge.style.color=has?"#2F6B4F":"#8A6A10"; };
+  const metaUpd=()=>{ const n=wc(ta.value), est=Math.round(n/2.5); meta.textContent = n ? `${n} words · about ${est} s${est>18?" — aim for 10–15 s":""}` : ""; };
+  badgeUpd(); metaUpd(); ta.oninput=metaUpd;
+  const m=storyHint(q);
+  if(m){ hint.innerHTML=`<button class="chip" style="height:auto;min-height:36px;padding:6px 12px;font-size:12px;text-align:left;line-height:1.35"></button>`; const b=hint.firstElementChild; b.textContent="From your story: "+m.title+" — tap to use";
+    b.onclick=()=>{ const first=sentences(m.text)[0]||m.text; ta.value=(ta.value.trim()+" "+first+(m.lesson?" It taught me "+m.lesson.replace(/^(it )?taught me\s*/i,"").replace(/\.$/,"")+".":"")).trim(); metaUpd(); }; }
+  sv.onclick=()=>{ setBankText(q, cat, ta.value.trim()); save(); badgeUpd(); renderPackCard(); toast(ta.value.trim()?"Answer saved":"Answer cleared"); };
+  co.onclick=()=>{ setBankText(q, cat, ta.value.trim()); save(); coRet="prep"; openCoach(q, cat, ta.value.trim()); };
+  rc.onclick=()=>recToggle(key, rc, ()=>{ pl.style.display=""; badgeUpd(); });
+  pl.style.display = recKeysCache.has(key) ? "" : "none"; pl.onclick=()=>playRec(key);
+  return d;
+}
+function renderPrQA(){
+  renderPackCard();
+  const srcs=prSources(); if(!prSource || !srcs.some(s=>s[0]===prSource)) prSource=srcs[0][0];
+  const sb=$("prSources"); sb.innerHTML="";
+  srcs.forEach(([id,l])=>{ const b=document.createElement("button"); b.type="button"; b.className="chip"+(prSource===id?" on":""); b.style.cssText="height:36px;font-size:13px;padding:0 12px"; b.textContent=l; b.onclick=()=>{ prSource=id; renderPrQA(); }; sb.appendChild(b); });
+  const box=$("prQList"); box.innerHTML="";
+  if(prSource==="pack"){
+    S.pack.segments.forEach((s,i)=>{
+      const done=s.qs.filter(q=>bankText(q)).length, seg=document.createElement("details"); seg.className="card"; seg.style.cssText="padding:12px 14px;display:flex;flex-direction:column";
+      seg.innerHTML=`<summary style="cursor:pointer;list-style:none;display:flex;flex-direction:column;gap:4px"><div class="row between"><b style="font-size:15px;line-height:1.35"></b><span style="font-size:12px;font-weight:700;color:#8A6A10;white-space:nowrap"></span></div><span class="muted" style="font-size:13px;line-height:1.4"></span></summary>
+        <div class="card soft" style="margin-top:10px;display:flex;flex-direction:column;gap:4px"><span class="label">How to shine</span><span style="font-size:14px;line-height:1.45;color:var(--royal)"></span></div><div class="qs" style="display:flex;flex-direction:column;gap:8px;margin-top:10px"></div>`;
+      seg.querySelector("b").textContent=`${i+1}. ${s.name}`; seg.querySelector("summary span[style*='8A6A10']").textContent=`${done}/${s.qs.length}`;
+      seg.querySelector("summary .muted").textContent="Judges want to learn: "+s.judges;
+      seg.querySelector(".card.soft span:last-child").textContent=s.tip||"Answer in 10–15 seconds: point, one reason or story, close.";
+      if(!s.tip) seg.querySelector(".card.soft").style.display="none";
+      let filled=false; seg.addEventListener("toggle",()=>{ if(seg.open && !filled){ filled=true; const qb=seg.querySelector(".qs"); s.qs.forEach(q=>qb.appendChild(qRow({q,cat:s.name}))); } });
+      box.appendChild(seg);
+    });
+    return;
+  }
+  let items = prSource==="app" ? appQs() : prSource==="own" ? ownQs() : [...packQs(), ...appQs(), ...ownQs()].filter(Boolean).filter(x=>bankText(x.q));
+  if(prSource==="ready"){ const seen=new Set(); items=items.filter(x=>!seen.has(x.q) && seen.add(x.q)); Object.keys(S.bank||{}).forEach(q=>{ if(!seen.has(q) && bankText(q)){ seen.add(q); items.push({q,cat:S.bank[q].cat}); } }); }
+  if(!items.length){ box.innerHTML=`<div class="muted" style="font-size:14px">${prSource==="own"?"Add questions from your class or pageant below.":"Nothing here yet — open a question, write your answer and tap Save."}</div>`; return; }
+  let cat=null;
+  items.forEach(it=>{ if(prSource==="app" && it.cat!==cat){ cat=it.cat; const h=document.createElement("div"); h.className="label"; h.style.marginTop="4px"; h.textContent=cat; box.appendChild(h); } box.appendChild(qRow(it)); });
+}
+$("prOwnAdd").onclick=()=>{ const q=$("prOwnQ").value.trim(); if(!q){ toast("Type a question"); return; } S.myQs=S.myQs||[]; if(!S.myQs.includes(q)) S.myQs.push(q.slice(0,160)); $("prOwnQ").value=""; save(); prSource="own"; renderPrQA(); toast("Question added"); };
+
+/* playlist */
+let PL_ = {items:[], i:0, token:0, playing:false};
+function buildPlaylist(){
+  const items=[], onlyRec=$("plOnlyRec").checked;
+  if($("plIntros").checked){ ensureIntros(false); [10,30,60].forEach(s=>{ const key="intro"+s; if(onlyRec && !recKeysCache.has(key)) return; if(!(S.intros[s]||"").trim()) return; items.push({label:`My ${s}-second introduction`, ask:`Introduce yourself in ${s} seconds.`, key, text:S.intros[s]}); }); }
+  if($("plAnswers").checked){ const seen=new Set(); [...packQs(), ...appQs(), ...ownQs()].concat(Object.keys(S.bank||{}).map(q=>({q}))).forEach(x=>{ if(seen.has(x.q)) return; seen.add(x.q); const t=bankText(x.q), key=qKey(x.q); if(!t) return; if(onlyRec && !recKeysCache.has(key)) return; items.push({label:x.q, ask:x.q, key, text:t}); }); }
+  if($("plShuffle").checked) for(let i=items.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [items[i],items[j]]=[items[j],items[i]]; }
+  return items;
+}
+function renderPlaylist(){
+  if(PL_.playing) return;
+  PL_.items=buildPlaylist(); PL_.i=0;
+  $("plSub").textContent = PL_.items.length ? `${PL_.items.length} item${PL_.items.length===1?"":"s"} · ${PL_.items.filter(x=>recKeysCache.has(x.key)).length} in your voice` : "Save some answers or intros first — then press play.";
+  const box=$("plList"); box.innerHTML="";
+  PL_.items.forEach((it,i)=>{ const b=document.createElement("button"); b.type="button"; b.className="card"; b.style.cssText="text-align:left;padding:10px 14px;font:inherit;color:inherit;display:flex;gap:10px;align-items:center;width:100%";
+    b.innerHTML=`<span style="font-size:12px;width:20px;color:var(--amethyst);font-weight:700"></span><span style="flex:1;font-size:14px;line-height:1.35"></span><span style="font-size:12px"></span>`;
+    b.children[0].textContent=i+1; b.children[1].textContent=it.label; b.children[2].textContent=recKeysCache.has(it.key)?"🎙":"🔊";
+    b.onclick=()=>{ stopPlaylist(); PL_.items=PL_.items.length?PL_.items:buildPlaylist(); PL_.i=i; startPlaylist(); }; box.appendChild(b); });
+}
+["plIntros","plAnswers","plOnlyRec","plShuffle"].forEach(id=>$(id).onchange=()=>{ stopPlaylist(); renderPlaylist(); });
+function speak(text, tok){ return new Promise(res=>{ if(!("speechSynthesis" in window)){ res(); return; } try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang="en-US"; u.rate=0.98; const v=speechSynthesis.getVoices().find(v=>/en(-|_)/i.test(v.lang) && /female|samantha|karen|moira|tessa|zira|google us english/i.test(v.name)); if(v) u.voice=v; u.onend=res; u.onerror=res; speechSynthesis.speak(u); }catch(e){ res(); } }); }
+function wait(ms, tok){ return new Promise(res=>setTimeout(res, ms)); }
+async function playItem(it, tok){
+  $("plNow").textContent=it.label; $("plSub").textContent=`${PL_.i+1} of ${PL_.items.length} · question`;
+  await speak(it.ask, tok); if(tok!==PL_.token) return;
+  if($("plQuiz").checked){ $("plSub").textContent=`${PL_.i+1} of ${PL_.items.length} · your turn — answer out loud`; await wait(10000, tok); if(tok!==PL_.token) return; }
+  $("plSub").textContent=`${PL_.i+1} of ${PL_.items.length} · ${recKeysCache.has(it.key)?"your voice":"your answer"}`;
+  const r=recKeysCache.has(it.key) ? await Rec.get(it.key) : null;
+  if(r){ await new Promise(res=>{ if(playEl) playEl.pause(); playEl=new Audio(URL.createObjectURL(r.blob)); playEl.onended=res; playEl.onerror=res; playEl.play().catch(res); }); }
+  else await speak(it.text, tok);
+  if(tok!==PL_.token) return; await wait(1500, tok);
+}
+async function startPlaylist(){
+  if(!PL_.items.length) PL_.items=buildPlaylist();
+  if(!PL_.items.length){ toast("Save some answers or intros first"); return; }
+  const tok=++PL_.token; PL_.playing=true; $("plPlay").textContent="⏸ Pause";
+  if("mediaSession" in navigator){ try{ navigator.mediaSession.metadata=new MediaMetadata({title:"Pageant prep playlist", artist:"PageantRize"}); navigator.mediaSession.setActionHandler("nexttrack",()=>$("plNext").click()); navigator.mediaSession.setActionHandler("pause",()=>stopPlaylist()); }catch(e){} }
+  while(tok===PL_.token && PL_.i<PL_.items.length){ await playItem(PL_.items[PL_.i], tok); if(tok!==PL_.token) return; PL_.i++; }
+  if(tok===PL_.token){ PL_.playing=false; $("plPlay").textContent="▶ Play again"; $("plNow").textContent="Playlist finished — you’re getting stronger 👑"; $("plSub").textContent=""; PL_.i=0; }
+}
+function stopPlaylist(){ PL_.token++; PL_.playing=false; stopAllAudio(); if($("plPlay")) $("plPlay").textContent="▶ Play"; }
+$("plPlay").onclick=()=>{ if(PL_.playing){ const i=PL_.i; stopPlaylist(); PL_.i=i; $("plSub").textContent="Paused"; } else startPlaylist(); };
+$("plNext").onclick=()=>{ if(!PL_.items.length) return; const playing=PL_.playing; stopPlaylist(); PL_.i=Math.min(PL_.items.length-1, PL_.i+1); if(playing) startPlaylist(); else { $("plNow").textContent=PL_.items[PL_.i].label; $("plSub").textContent=`${PL_.i+1} of ${PL_.items.length}`; } };
+
+/* packing list from the private pack, shown in Pageant Week */
+function renderPackList(){
+  const box=$("wkPack"); if(!box) return;
+  const bags=(S.pack&&S.pack.packing)||[];
+  if(!bags.length){ box.style.display="none"; return; }
+  box.style.display="flex"; const list=$("wkPackList"); list.innerHTML=""; S.packChecks=S.packChecks||{};
+  let total=0, done=0;
+  bags.forEach((b,bi)=>{ const d=document.createElement("details"); d.style.cssText="border:1px solid var(--line);border-radius:14px;padding:10px 12px";
+    const n=b.items.filter((_,ii)=>S.packChecks[bi+"-"+ii]).length; total+=b.items.length; done+=n;
+    d.innerHTML=`<summary style="cursor:pointer;font-weight:700;font-size:14px;display:flex;justify-content:space-between;gap:8px"><span></span><span style="color:#8A6A10;font-size:12px"></span></summary><p class="muted" style="font-size:12px;margin:6px 0"></p><div style="display:flex;flex-direction:column;gap:6px"></div>`;
+    d.querySelector("summary span").textContent=b.bag; d.querySelector("summary span:last-child").textContent=`${n}/${b.items.length}`; d.querySelector("p").textContent=b.note;
+    const ib=d.querySelector("div");
+    b.items.forEach((it,ii)=>{ const l=document.createElement("label"); l.className="row"; l.style.cssText="gap:10px;align-items:flex-start;font-size:14px;line-height:1.4"; l.innerHTML=`<input type="checkbox" style="width:20px;height:20px;flex-shrink:0;margin-top:1px"><span></span>`;
+      l.children[1].textContent=it; const c=l.children[0]; c.checked=!!S.packChecks[bi+"-"+ii];
+      c.onchange=()=>{ if(c.checked) S.packChecks[bi+"-"+ii]=1; else delete S.packChecks[bi+"-"+ii]; save(); const nn=b.items.filter((_,k)=>S.packChecks[bi+"-"+k]).length; d.querySelector("summary span:last-child").textContent=`${nn}/${b.items.length}`; };
+      ib.appendChild(l); });
+    list.appendChild(d); });
+  $("wkPackCount").textContent=`${done}/${total} packed`;
+}
+
+$("hPrep").onclick=()=>openPrep();
+$("mPrep").onclick=()=>openPrep();
+
 /* ---------- boot ---------- */
 applyPath();
 renderWelcome();
@@ -1416,7 +1656,7 @@ if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
 /* ---------- updates: always pick up the newest version ---------- */
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 let swReg = null;
 if("serviceWorker" in navigator && location.protocol!=="file:"){
   window.addEventListener("load",()=>{
