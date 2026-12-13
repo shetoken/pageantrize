@@ -686,5 +686,29 @@ renderWelcome();
 if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
-if("serviceWorker" in navigator && location.protocol!=="file:"){ window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{})); }
+/* ---------- updates: always pick up the newest version ---------- */
+const APP_VERSION = 9;
+let swReg = null;
+if("serviceWorker" in navigator && location.protocol!=="file:"){
+  window.addEventListener("load",()=>{
+    navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(reg=>{ swReg=reg; reg.update().catch(()=>{}); }).catch(()=>{});
+  });
+  // When a new version takes over, reload once so the screen shows it.
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(sessionStorage.getItem("pr_reloaded")) return; sessionStorage.setItem("pr_reloaded","1"); location.reload();
+  });
+  // Check again whenever she comes back to the app.
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible" && swReg) swReg.update().catch(()=>{}); });
+}
+async function checkForUpdates(){
+  toast("Checking for updates…");
+  try{
+    const res=await fetch("app.js?check="+Date.now(),{cache:"no-store"}); const txt=await res.text();
+    const m=txt.match(/APP_VERSION = (\d+)/); const latest=m?+m[1]:APP_VERSION;
+    if(latest>APP_VERSION){ if(swReg) await swReg.update().catch(()=>{}); sessionStorage.removeItem("pr_reloaded"); toast(`Updating to version ${latest}…`); setTimeout(()=>location.reload(),600); }
+    else toast(`You have the latest version (${APP_VERSION})`);
+  }catch(e){ toast("Couldn’t check — are you offline?"); }
+}
+const vEl=document.getElementById("mVersion");
+if(vEl){ vEl.querySelector("span").textContent=`Version ${APP_VERSION}`; vEl.querySelector("button").onclick=checkForUpdates; }
 })();

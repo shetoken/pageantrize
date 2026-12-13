@@ -362,9 +362,10 @@
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px" id="mCase"></div>
   <div class="card" style="padding:0 16px">
     <div class="toggle"><span>Practice sounds</span><input type="checkbox" id="mSound" checked></div>
+    <div class="toggle" id="mVersion"><span>Version</span><button class="chip" style="height:38px;font-size:13px">Check for updates</button></div>
     <div class="toggle"><button id="mReset" style="border:none;background:none;padding:0;color:var(--err);font-weight:600;font-size:15px">Reset all progress</button></div>
   </div>
-  <p class="muted" style="font-size:12px;text-align:center;margin:0">PageantRize by TechDIVA · Your answers stay on this phone. We judge answers, voice and poise — never looks. <a href="privacy.html" style="color:var(--amethyst)">Privacy policy</a></p>
+  <p class="muted" style="font-size:12px;text-align:center;margin:0">PageantRize by TechDIVA · We judge answers, voice and poise — never looks. <a href="privacy.html" style="color:var(--amethyst)">Privacy policy</a></p>
 </section>
 
 <!-- PAGEANT DIARY -->
@@ -429,9 +430,9 @@
 <div class="toast" id="toast" role="status"></div>
 </div>
 
-<script src="questions.js"></script>
-<script src="firebase-config.js"></script>
-<script src="app.js"></script>
-<script type="module" src="auth.js"></script>
+<script src="questions.js?v=9"></script>
+<script src="firebase-config.js?v=9"></script>
+<script src="app.js?v=9"></script>
+<script type="module" src="auth.js?v=9"></script>
 </body>
 </html>

@@ -1,10 +1,14 @@
-// PageantRize offline support: app shell cached on install; fonts cached as they load.
-const VERSION = "pr-v8";
-const SHELL = ["./", "index.html", "app.js", "questions.js", "manifest.webmanifest", "privacy.html", "firebase-config.js", "auth.js",
+// PageantRize offline support.
+// App files: always ask the server first, bypassing the phone's download cache, so updates arrive
+// immediately; the saved copy is used only when offline. Fonts: cache-first.
+const VERSION = "pr-v9";
+const SHELL = ["./", "index.html", "privacy.html", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION)
+    .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
@@ -14,13 +18,14 @@ self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  // Fonts: cache-first, filled at runtime.
   if (url.hostname.endsWith("fonts.googleapis.com") || url.hostname.endsWith("fonts.gstatic.com")) {
     e.respondWith(caches.open(VERSION).then(c => c.match(req).then(hit => hit || fetch(req).then(res => { c.put(req, res.clone()); return res; }))));
     return;
   }
   if (url.origin !== location.origin) return;
-  // App files: network first (so updates arrive), cache fallback when offline.
-  e.respondWith(fetch(req).then(res => { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); return res; })
-    .catch(() => caches.match(req).then(hit => hit || caches.match("index.html"))));
+  e.respondWith(
+    fetch(req, { cache: "no-store" })
+      .then(res => { if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); } return res; })
+      .catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match("index.html")))
+  );
 });
