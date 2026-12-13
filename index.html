@@ -177,13 +177,22 @@
 <section class="screen" id="s-week">
   <div class="row"><button class="back" id="wkBack" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="#3B1259" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h1 class="title" style="font-size:26px">Pageant Week</h1></div>
   <div class="card royal" id="wkNow" style="display:flex;flex-direction:column;gap:6px"></div>
-  <div class="row" style="gap:8px">
-    <label class="btn gold" style="flex:1.3;height:50px;cursor:pointer;font-size:15px">📷 Scan schedule photo<input type="file" id="wkScanFile" accept="image/*" style="display:none"></label>
-    <button class="btn outline" id="wkAdd" style="flex:1;height:50px;font-size:15px">+ Add event</button>
+  <span class="label">Add my pageant schedule</span>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+    <label class="btn gold" style="height:50px;cursor:pointer;font-size:15px">📷 Scan photo<input type="file" id="wkScanFile" accept="image/*" capture="environment" style="display:none"></label>
+    <label class="btn gold" style="height:50px;cursor:pointer;font-size:15px">📄 Upload file<input type="file" id="wkUpFile" accept="image/*,application/pdf,.pdf,text/plain,.txt" style="display:none"></label>
+    <button class="btn outline" id="wkPaste" style="height:46px;font-size:15px">📋 Paste text</button>
+    <button class="btn outline" id="wkAdd" style="height:46px;font-size:15px">+ Add event</button>
+  </div>
+  <p class="muted" style="font-size:12px;margin:-4px 0 0">Upload a screenshot, photo or PDF timetable — or paste the schedule from WhatsApp or email.</p>
+  <div class="card soft" id="wkPasteBox" style="display:none;flex-direction:column;gap:8px">
+    <span class="label">Paste your schedule</span>
+    <textarea id="wkPasteTxt" rows="7" placeholder="Day 1 – Registration 9:00 AM, Hotel Lobby&#10;Day 2 – Interview 10:30 AM&#10;…" style="width:100%;border-radius:12px;border:1px solid var(--line);padding:12px;font:500 15px Inter,sans-serif;resize:vertical"></textarea>
+    <div class="row" style="gap:8px"><button class="btn primary" id="wkPasteGo" style="flex:1;height:46px">Find my events</button><button class="btn outline" id="wkPasteCancel" style="flex:.6;height:46px;font-size:15px">Cancel</button></div>
   </div>
   <div class="card soft" id="wkScan" style="display:none;flex-direction:column;gap:10px">
-    <div class="row between"><span class="label">From your schedule photo</span><button class="chip" id="wkScanClose" style="height:32px;font-size:12px;padding:0 10px">Cancel</button></div>
-    <img id="wkScanImg" alt="Your schedule photo" style="width:100%;max-height:220px;object-fit:contain;border-radius:12px;background:#fff">
+    <div class="row between"><span class="label">From your schedule</span><button class="chip" id="wkScanClose" style="height:32px;font-size:12px;padding:0 10px">Cancel</button></div>
+    <img id="wkScanImg" alt="Your schedule" style="width:100%;max-height:220px;object-fit:contain;border-radius:12px;background:#fff;display:none">
     <div id="wkScanStatus" style="font-size:14px;color:var(--royal)"></div>
     <div id="wkScanDay1Row" class="row" style="gap:8px;display:none;align-items:center"><span style="font-size:13px;flex:1">Your schedule says “Day 1, Day 2…”. Day 1 is:</span><input type="date" id="wkDay1" style="flex:1"></div>
     <div id="wkScanList" style="display:flex;flex-direction:column;gap:8px"></div>
@@ -621,10 +630,10 @@
 <div class="toast" id="toast" role="status"></div>
 </div>
 
-<script src="questions.js?v=15"></script>
-<script src="personas.js?v=15"></script>
-<script src="firebase-config.js?v=15"></script>
-<script src="app.js?v=15"></script>
-<script type="module" src="auth.js?v=15"></script>
+<script src="questions.js?v=16"></script>
+<script src="personas.js?v=16"></script>
+<script src="firebase-config.js?v=16"></script>
+<script src="app.js?v=16"></script>
+<script type="module" src="auth.js?v=16"></script>
 </body>
 </html>

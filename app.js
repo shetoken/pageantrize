@@ -1273,7 +1273,7 @@ function parseSchedule(text){
       let place=""; const at=title.match(/\s(?:@|at)\s+(.+)$/i);
       if(at && PLACE.test(at[1])){ place=at[1]; title=title.slice(0,at.index); }
       else { const parts=title.split(/\s[-–—]\s|,\s/); if(parts.length>1 && PLACE.test(parts[parts.length-1])){ place=parts.pop(); title=parts.join(" – "); } }
-      out.push({pick:true, date:curDate, dayN:curDayN, time, end, title:title.slice(0,60), place:place.slice(0,60)});
+      out.push({pick:true, date:curDate, dayN:curDayN, time, end, title:title.trim().slice(0,60), place:place.trim().slice(0,60)});
     } else if(out.length && title && title.length<50 && !reDayN.test(line)){
       const last=out[out.length-1];
       if(!last.title) last.title=title.slice(0,60);
@@ -1305,23 +1305,68 @@ function renderScanList(){
 }
 $("wkDay1").onchange=renderScanList;
 $("wkScanClose").onclick=()=>{ $("wkScan").style.display="none"; wkScanEvents=[]; };
-$("wkScanFile").onchange=async ev=>{
-  const f=ev.target.files[0]; ev.target.value=""; if(!f) return;
+function wkScanStart(previewBlob){
   const panel=$("wkScan"); panel.style.display="flex"; $("wkScanList").innerHTML=""; $("wkScanAdd").style.display="none"; $("wkScanDay1Row").style.display="none";
-  const img=$("wkScanImg"); if(img.src) URL.revokeObjectURL(img.src); img.src=URL.createObjectURL(f);
-  const st=$("wkScanStatus"); st.textContent="Getting the reader ready… (first time takes a moment)";
+  const img=$("wkScanImg"); if(img.src && img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+  if(previewBlob){ img.src=URL.createObjectURL(previewBlob); img.style.display=""; } else { img.removeAttribute("src"); img.style.display="none"; }
   panel.scrollIntoView({behavior:"smooth", block:"start"});
+  return $("wkScanStatus");
+}
+function wkShowResults(text, what){
+  const st=$("wkScanStatus"), r=parseSchedule(text||"");
+  wkScanEvents=r.events;
+  if(r.usesDayN){ $("wkScanDay1Row").style.display="flex"; if(!$("wkDay1").value) $("wkDay1").value=wkDay1Default(); }
+  st.textContent = wkScanEvents.length ? `Found ${wkScanEvents.length} event${wkScanEvents.length===1?"":"s"}. Check the names and times, then add them.`
+    : `I couldn’t find times in that ${what}. ${what==="photo"?"Try a straighter, closer photo in good light — or ":"Try "}pasting the schedule as text, or add events by hand.`;
+  renderScanList();
+}
+async function ocrImage(src, st){
+  st.textContent="Getting the reader ready… (first time takes a moment)";
+  await loadTesseract();
+  const worker = await Tesseract.createWorker("eng", 1, { logger: m=>{ if(m.status==="recognizing text") st.textContent=`Reading your schedule… ${Math.round(m.progress*100)}%`; } });
+  const { data } = await worker.recognize(src); await worker.terminate();
+  return data.text||"";
+}
+function loadPdfJs(){
+  if(window.pdfjsLib) return Promise.resolve();
+  return new Promise((res,rej)=>{ const s=document.createElement("script"); s.src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
+    s.onload=()=>{ window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"; res(); }; s.onerror=()=>rej(new Error("load")); document.head.appendChild(s); });
+}
+async function readPdf(file, st){
+  st.textContent="Opening your PDF…";
+  await loadPdfJs();
+  const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise;
+  const pages = Math.min(pdf.numPages, 6); let text = "";
+  for(let n=1;n<=pages;n++){
+    const page=await pdf.getPage(n), tc=await page.getTextContent();
+    const rows=new Map();   // group words into lines by their height on the page
+    tc.items.forEach(it=>{ if(!it.str.trim()) return; const y=Math.round(it.transform[5]/4); const r=rows.get(y)||[]; r.push([it.transform[4], it.str]); rows.set(y,r); });
+    [...rows.entries()].sort((a,b)=>b[0]-a[0]).forEach(([,r])=>{ text += r.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join(" ") + "\n"; });
+  }
+  if(text.replace(/\s/g,"").length > 20) return {text};
+  // a scanned PDF has no text inside: draw page 1 and read it like a photo
+  const page=await pdf.getPage(1), vp=page.getViewport({scale:2}), c=document.createElement("canvas"); c.width=vp.width; c.height=vp.height;
+  await page.render({canvasContext:c.getContext("2d"), viewport:vp}).promise;
+  const blob=await new Promise(r=>c.toBlob(r,"image/png"));
+  return {text: await ocrImage(blob, st), preview: blob};
+}
+async function wkHandleFile(f){
+  const isPdf = f.type==="application/pdf" || /\.pdf$/i.test(f.name), isTxt = f.type==="text/plain" || /\.txt$/i.test(f.name);
+  const st=wkScanStart(isPdf||isTxt ? null : f);
   try{
-    await loadTesseract();
-    const worker = await Tesseract.createWorker("eng", 1, { logger: m=>{ if(m.status==="recognizing text") st.textContent=`Reading your schedule… ${Math.round(m.progress*100)}%`; } });
-    const { data } = await worker.recognize(f); await worker.terminate();
-    const r=parseSchedule(data.text||"");
-    wkScanEvents=r.events;
-    if(r.usesDayN){ $("wkScanDay1Row").style.display="flex"; if(!$("wkDay1").value) $("wkDay1").value=wkDay1Default(); }
-    st.textContent = wkScanEvents.length ? `Found ${wkScanEvents.length} event${wkScanEvents.length===1?"":"s"}. Check the names and times, then add them.` : "I couldn’t find times in that photo. Try a straighter, closer photo in good light — or add events by hand.";
-    renderScanList();
-  }catch(e){ st.textContent="The reader needs an internet connection the first time. Try again online — or add events by hand."; }
-};
+    if(isTxt){ wkShowResults(await f.text(), "file"); return; }
+    if(isPdf){ const r=await readPdf(f, st); if(r.preview){ const img=$("wkScanImg"); img.src=URL.createObjectURL(r.preview); img.style.display=""; } wkShowResults(r.text, "PDF"); return; }
+    wkShowResults(await ocrImage(f, st), "photo");
+  }catch(e){ st.textContent="The reader needs an internet connection the first time. Try again online — or paste the schedule as text."; }
+}
+$("wkScanFile").onchange=ev=>{ const f=ev.target.files[0]; ev.target.value=""; if(f) wkHandleFile(f); };
+$("wkUpFile").onchange=ev=>{ const f=ev.target.files[0]; ev.target.value=""; if(f) wkHandleFile(f); };
+$("wkPaste").onclick=async ()=>{ const box=$("wkPasteBox"); box.style.display="flex";
+  try{ if(!$("wkPasteTxt").value && navigator.clipboard && navigator.clipboard.readText){ const t=await navigator.clipboard.readText(); if(t && /\d/.test(t)) $("wkPasteTxt").value=t; } }catch(e){}
+  $("wkPasteTxt").focus(); };
+$("wkPasteCancel").onclick=()=>{ $("wkPasteBox").style.display="none"; };
+$("wkPasteGo").onclick=()=>{ const t=$("wkPasteTxt").value.trim(); if(!t){ toast("Paste your schedule first"); return; }
+  $("wkPasteBox").style.display="none"; wkScanStart(null); wkShowResults(t, "text"); };
 $("wkScanAdd").onclick=()=>{
   const pick=wkScanEvents.filter(e=>e.pick && (e.title||"").trim());
   if(!pick.length){ toast("Tick at least one event with a name"); return; }
@@ -1371,7 +1416,7 @@ if(!S.setup) show("welcome");
 else if(AUTH_ON){ show("login"); renderLogin(); }   // waits for the account check, then opens the app
 else show("home");
 /* ---------- updates: always pick up the newest version ---------- */
-const APP_VERSION = 15;
+const APP_VERSION = 16;
 let swReg = null;
 if("serviceWorker" in navigator && location.protocol!=="file:"){
   window.addEventListener("load",()=>{
